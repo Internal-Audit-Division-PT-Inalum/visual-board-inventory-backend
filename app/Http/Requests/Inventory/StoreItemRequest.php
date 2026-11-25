@@ -18,6 +18,7 @@ class StoreItemRequest extends FormRequest
     {
         return [
             'location_id' => ['required', 'ulid', 'exists:locations,id'],
+            'rack_code' => ['nullable', 'string', 'max:32'],
             'name' => ['required', 'string', 'max:255'],
             'sku' => ['required', 'string', 'max:50', 'unique:items,sku'],
             'type' => ['required', 'string', 'in:consumable,asset'],

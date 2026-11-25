@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -18,6 +20,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 /**
  * @property string $id
  * @property string|null $location_id
+ * @property string|null $rack_code
  * @property string $name
  * @property string $sku
  * @property string $type
@@ -33,10 +36,20 @@ class Item extends Model implements HasMedia
     /** @use HasFactory<ItemFactory> */
     use HasFactory;
 
-    use HasUlid, InteractsWithMedia, SoftDeletes;
+    use HasUlid, InteractsWithMedia, LogsActivity, SoftDeletes;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('inventory')
+            ->logFillable()
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
 
     protected $fillable = [
         'location_id',
+        'rack_code',
         'name',
         'sku',
         'type',
@@ -58,7 +71,7 @@ class Item extends Model implements HasMedia
      */
     public function location(): BelongsTo
     {
-        return $this->belongsTo(Location::class);
+        return $this->belongsTo(Location::class)->withTrashed();
     }
 
     /**
