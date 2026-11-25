@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\VisualBoard;
 
+use App\Domains\VisualBoard\Models\Workstation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VisualBoard\StoreWorkstationRequest;
 use App\Http\Resources\Api\VisualBoard\WorkstationResource;
@@ -11,6 +12,7 @@ use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Visual Board Domain
@@ -26,6 +28,8 @@ class WorkstationController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('viewAny', Workstation::class);
+
         $workstations = $this->repository->getAllPaginated(
             $request->only(['search', 'zone_id']),
             $request->input('per_page', 15)
@@ -36,6 +40,8 @@ class WorkstationController extends Controller
 
     public function store(StoreWorkstationRequest $request): JsonResponse
     {
+        Gate::authorize('create', Workstation::class);
+
         $workstation = $this->service->createWorkstation($request->validated());
 
         return ApiResponse::success(
@@ -54,6 +60,8 @@ class WorkstationController extends Controller
             return ApiResponse::error('Meja tidak ditemukan.', [], 404);
         }
 
+        Gate::authorize('view', $workstation);
+
         return ApiResponse::success(new WorkstationResource($workstation));
     }
 
@@ -64,6 +72,8 @@ class WorkstationController extends Controller
         if (! $workstation) {
             return ApiResponse::error('Meja tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('update', $workstation);
 
         $updated = $this->service->updateWorkstation($id, $request->validated());
 
@@ -77,6 +87,8 @@ class WorkstationController extends Controller
         if (! $workstation) {
             return ApiResponse::error('Meja tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('delete', $workstation);
 
         $this->service->deleteWorkstation($id);
 

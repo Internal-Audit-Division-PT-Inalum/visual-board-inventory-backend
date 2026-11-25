@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\VisualBoard;
 
+use App\Domains\VisualBoard\Models\Zone;
 use App\Http\Controllers\Controller;
 use App\Services\VisualBoard\VisualBoardService;
 use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Visual Board Domain
@@ -30,6 +32,8 @@ class ZoneController extends Controller
      */
     public function scan(string $zonaId): JsonResponse
     {
+        Gate::authorize('viewAny', Zone::class);
+
         $data = $this->visualBoardService->getZoneTodayCheckSheet($zonaId);
 
         return ApiResponse::success(

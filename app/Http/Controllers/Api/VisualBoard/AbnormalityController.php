@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\VisualBoard;
 
+use App\Domains\VisualBoard\Models\Abnormality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VisualBoard\StoreAbnormalityRequest;
 use App\Http\Requests\VisualBoard\UpdateAbnormalityProgressRequest;
@@ -12,6 +13,7 @@ use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Visual Board Domain
@@ -32,6 +34,8 @@ class AbnormalityController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('viewAny', Abnormality::class);
+
         $filters = $request->only(['zone_id', 'status', 'is_kaizen']);
         $perPage = $request->input('per_page', 15);
 
@@ -47,6 +51,8 @@ class AbnormalityController extends Controller
      */
     public function store(StoreAbnormalityRequest $request): JsonResponse
     {
+        Gate::authorize('create', Abnormality::class);
+
         $abnormality = $this->service->createAbnormality($request->validated());
 
         return ApiResponse::success(
@@ -72,6 +78,8 @@ class AbnormalityController extends Controller
             return ApiResponse::error('Abnormality not found', [], 404);
         }
 
+        Gate::authorize('view', $abnormality);
+
         return ApiResponse::success(new AbnormalityResource($abnormality));
     }
 
@@ -90,6 +98,8 @@ class AbnormalityController extends Controller
         if (! $abnormality) {
             return ApiResponse::error('Abnormality not found', [], 404);
         }
+
+        Gate::authorize('update', $abnormality);
 
         $updatedAbnormality = $this->service->updateProgress(
             $id,
@@ -118,6 +128,8 @@ class AbnormalityController extends Controller
         if (! $abnormality) {
             return ApiResponse::error('Abnormality not found', [], 404);
         }
+
+        Gate::authorize('delete', $abnormality);
 
         $this->service->deleteAbnormality($id);
 

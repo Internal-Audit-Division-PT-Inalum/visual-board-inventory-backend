@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\VisualBoard;
 
+use App\Domains\VisualBoard\Models\ScheduleRecord;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VisualBoard\UpdateDailyStatusRequest;
 use App\Http\Resources\Api\VisualBoard\ScheduleResource;
@@ -10,6 +11,7 @@ use App\Services\VisualBoard\ScheduleService;
 use App\Shared\Responses\ApiResponse;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Visual Board Domain
@@ -40,6 +42,8 @@ class ScheduleController extends Controller
             return ApiResponse::error('Jadwal bulanan tidak ditemukan.', [], 404);
         }
 
+        Gate::authorize('view', $schedule);
+
         return ApiResponse::success(
             new ScheduleResource($schedule),
             'Berhasil memuat detail jadwal.'
@@ -55,6 +59,14 @@ class ScheduleController extends Controller
      */
     public function updateDay(UpdateDailyStatusRequest $request, string $recordId): JsonResponse
     {
+        $record = ScheduleRecord::with('monthlySchedule')->find($recordId);
+
+        if (! $record || ! $record->monthlySchedule) {
+            return ApiResponse::error('Record jadwal tidak ditemukan.', [], 404);
+        }
+
+        Gate::authorize('update', $record->monthlySchedule);
+
         try {
             $this->scheduleService->updateDailyStatus(
                 $recordId,
