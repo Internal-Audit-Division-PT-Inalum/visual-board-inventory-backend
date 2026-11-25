@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\AssetLoans\Tables;
 
 use App\Domains\Core\Models\User;
+use App\Domains\Inventory\Exceptions\InvalidItemOperationException;
+use App\Domains\Inventory\Exceptions\LoanExceedsOutstandingException;
 use App\Domains\Inventory\Models\AssetLoan;
 use App\Services\Inventory\InventoryService;
 use Filament\Actions\Action;
@@ -37,7 +39,7 @@ class AssetLoansTable
                     ->label('Peminjam')
                     ->searchable()
                     ->sortable()
-                    ->description(fn (AssetLoan $record): string => $record->employee !== null ? "NIK: {$record->employee->namecode}" : ''),
+                    ->description(fn (AssetLoan $record): string => $record->employee !== null ? "Namecode: {$record->employee->namecode}" : ''),
 
                 TextColumn::make('quantity')
                     ->label('Dipinjam')
@@ -158,25 +160,26 @@ class AssetLoansTable
                     ->form([
                         TextInput::make('item_display')
                             ->label('Alat Kerja')
-                            ->default(fn (AssetLoan $record): string => "{$record->item->name} (SKU: {$record->item->sku})")
+                            ->default(fn (AssetLoan $record): string => ($record->item->name ?? 'Barang Dihapus') . ' (SKU: ' . ($record->item->sku ?? '-') . ')')
                             ->disabled()
                             ->dehydrated(false),
 
                         TextInput::make('borrower_display')
                             ->label('Peminjam')
-                            ->default(fn (AssetLoan $record): string => "{$record->employee->name} (NIK: {$record->employee->namecode})")
+                            ->default(fn (AssetLoan $record): string => ($record->employee->name ?? 'Pegawai Dihapus') . ' (Namecode: ' . ($record->employee->namecode ?? '-') . ')')
                             ->disabled()
                             ->dehydrated(false),
 
                         TextInput::make('outstanding_display')
                             ->label('Sisa Pinjaman Belum Kembali')
-                            ->default(fn (AssetLoan $record): string => max(0, $record->quantity - $record->returned_quantity) . ' ' . $record->item->unit)
+                            ->default(fn (AssetLoan $record): string => max(0, $record->quantity - $record->returned_quantity) . ' ' . ($record->item->unit ?? 'unit'))
                             ->disabled()
                             ->dehydrated(false),
 
                         TextInput::make('return_quantity')
                             ->label('Jumlah Dikembalikan Saat Ini')
                             ->numeric()
+                            ->integer()
                             ->minValue(1)
                             ->maxValue(fn (AssetLoan $record): int => max(1, $record->quantity - $record->returned_quantity))
                             ->default(fn (AssetLoan $record): int => max(1, $record->quantity - $record->returned_quantity))
@@ -190,28 +193,35 @@ class AssetLoansTable
                             ->placeholder('Contoh: Alat dikembalikan lengkap dan berfungsi normal.')
                             ->helperText('Wajib diisi untuk audit trail buku besar inventaris.'),
                     ])
-                    ->modalHeading(fn (AssetLoan $record): string => "Pengembalian Alat — {$record->item->name}")
+                    ->modalHeading(fn (AssetLoan $record): string => 'Pengembalian Alat — ' . ($record->item->name ?? 'Barang'))
                     ->modalDescription('Pengembalian alat akan otomatis menambah stok fisik inventaris dan dicatat pada buku besar.')
                     ->modalSubmitActionLabel('Proses Pengembalian')
                     ->action(function (AssetLoan $record, array $data): void {
-                        $user = auth()->user() ?? User::where('email', 'admin@admin.com')->first() ?? User::first();
-                        if (! $user) {
-                            return;
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && $user->hasRole('super_admin'), 403, 'Hanya Super Admin yang berwenang memproses pengembalian manual.');
+
+                        try {
+                            app(InventoryService::class)->returnItem(
+                                identifier: (string) $record->item_id,
+                                quantity: (int) $data['return_quantity'],
+                                userId: (string) $user->id,
+                                notes: (string) $data['notes'],
+                                employeeId: (string) $record->employee_id,
+                                assetLoanId: (string) $record->id,
+                            );
+
+                            Notification::make()
+                                ->title('Alat Berhasil Dikembalikan')
+                                ->body("{$data['return_quantity']} " . ($record->item->unit ?? 'unit') . ' ' . ($record->item->name ?? 'alat') . ' telah berhasil dikembalikan ke inventaris.')
+                                ->success()
+                                ->send();
+                        } catch (LoanExceedsOutstandingException|InvalidItemOperationException $e) {
+                            Notification::make()
+                                ->title('Pengembalian Gagal')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
                         }
-
-                        app(InventoryService::class)->returnItem(
-                            identifier: (string) $record->item_id,
-                            quantity: (int) $data['return_quantity'],
-                            userId: (string) $user->id,
-                            notes: (string) $data['notes'],
-                            employeeId: (string) $record->employee_id
-                        );
-
-                        Notification::make()
-                            ->title('Alat Berhasil Dikembalikan')
-                            ->body("{$data['return_quantity']} {$record->item->unit} {$record->item->name} telah berhasil dikembalikan ke inventaris.")
-                            ->success()
-                            ->send();
                     }),
 
                 Action::make('view_timeline')
@@ -219,8 +229,8 @@ class AssetLoansTable
                     ->icon('heroicon-o-clock')
                     ->color('info')
                     ->slideOver()
-                    ->modalHeading(fn (AssetLoan $record): string => "Riwayat Pengembalian — {$record->item->name}")
-                    ->modalDescription(fn (AssetLoan $record): string => "Peminjam: {$record->employee->name} | Total Dipinjam: {$record->quantity} {$record->item->unit}")
+                    ->modalHeading(fn (AssetLoan $record): string => 'Riwayat Pengembalian — ' . ($record->item->name ?? 'Barang'))
+                    ->modalDescription(fn (AssetLoan $record): string => 'Peminjam: ' . ($record->employee->name ?? 'Pegawai Dihapus') . " | Total Dipinjam: {$record->quantity} " . ($record->item->unit ?? 'unit'))
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
                     ->infolist([
