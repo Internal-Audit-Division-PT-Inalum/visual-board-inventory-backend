@@ -20,6 +20,7 @@ class ItemResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'sku' => $this->sku,
+            'rack_code' => $this->rack_code,
             'type' => $this->type,
             'unit' => $this->unit,
             'current_stock' => $this->current_stock,
