@@ -17,15 +17,23 @@ class ItemForm
         return $schema
             ->components([
                 Select::make('location_id')
-                    ->label('Lokasi')
+                    ->label('Lokasi (Lemari)')
                     ->relationship('location', 'name')
                     ->required(),
+                TextInput::make('rack_code')
+                    ->label('Kode Rak')
+                    ->placeholder('Contoh: A1, A3-I, B2-I')
+                    ->maxLength(32)
+                    ->helperText('Posisi rak spesifik di dalam lemari untuk panduan pencarian & stock opname.'),
                 TextInput::make('name')
                     ->label('Nama Barang')
-                    ->required(),
+                    ->required()
+                    ->maxLength(255),
                 TextInput::make('sku')
                     ->label('SKU')
-                    ->required(),
+                    ->required()
+                    ->maxLength(50)
+                    ->unique(ignoreRecord: true),
                 Select::make('type')
                     ->label('Tipe')
                     ->options([
@@ -38,11 +46,13 @@ class ItemForm
                     ->dehydrated(fn (?Item $record): bool => ! ($record !== null && $record->ledgers()->exists())),
                 TextInput::make('unit')
                     ->label('Satuan')
-                    ->required(),
+                    ->required()
+                    ->maxLength(50),
                 TextInput::make('current_stock')
                     ->label('Stok Saat Ini')
                     ->required()
                     ->numeric()
+                    ->integer()
                     ->minValue(0)
                     ->default(0)
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
@@ -52,11 +62,14 @@ class ItemForm
                     ->label('Stok Minimum')
                     ->required()
                     ->numeric()
+                    ->integer()
+                    ->minValue(0)
                     ->default(0),
                 SpatieMediaLibraryFileUpload::make('image')
                     ->label('Gambar Barang')
                     ->collection('item_images')
                     ->image()
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                     ->maxSize(2048)
                     ->columnSpanFull(),
                 Textarea::make('description')
@@ -64,6 +77,7 @@ class ItemForm
                     ->columnSpanFull(),
                 Toggle::make('is_active')
                     ->label('Status Aktif')
+                    ->default(true)
                     ->required(),
             ]);
     }

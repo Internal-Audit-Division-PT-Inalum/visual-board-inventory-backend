@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Items\Tables;
 
 use App\Domains\Core\Models\User;
 use App\Domains\Inventory\Models\Item;
-use App\Exports\StockOpnameExport;
 use App\Services\Inventory\InventoryService;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -25,8 +24,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Component;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class ItemsTable
 {
@@ -42,7 +40,14 @@ class ItemsTable
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location.name')
-                    ->label('Lokasi')
+                    ->label('Lemari')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('rack_code')
+                    ->label('Kode Rak')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('-')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('name')
@@ -97,27 +102,12 @@ class ItemsTable
                     ),
                 TrashedFilter::make(),
             ])
-            ->headerActions([
-                Action::make('export_stock_opname')
-                    ->label('Ekspor Form Stock Opname')
-                    ->icon('heroicon-o-arrow-down-tray')
-                    ->color('success')
-                    ->action(function (): BinaryFileResponse {
-                        $auditorName = auth()->user()->name ?? 'Auditor Internal';
-                        $filename = 'Berita_Acara_Stock_Opname_' . now()->format('Ymd_His') . '.xlsx';
-
-                        /** @var BinaryFileResponse $response */
-                        $response = Excel::download(new StockOpnameExport($auditorName), $filename);
-
-                        return $response;
-                    }),
-            ])
             ->recordActions([
                 Action::make('adjust_stock')
                     ->label('Koreksi Stok')
                     ->icon('heroicon-o-scale')
                     ->color('warning')
-                    ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
+                    ->visible(fn (Item $record): bool => ! $record->trashed() && (auth()->user()?->hasRole('super_admin') ?? false))
                     ->form([
                         TextInput::make('current_stock_display')
                             ->label('Stok Tercatat Saat Ini')
@@ -127,6 +117,7 @@ class ItemsTable
                         TextInput::make('counted_quantity')
                             ->label('Jumlah Fisik Sebenarnya (Hasil Opname)')
                             ->numeric()
+                            ->integer()
                             ->minValue(0)
                             ->required()
                             ->helperText('Masukkan jumlah fisik riil barang saat stock opname.'),
@@ -141,20 +132,29 @@ class ItemsTable
                     ->modalDescription('Penyesuaian stok akan dicatat dalam Inventory Ledger dengan tipe "adjustment" lengkap dengan audit trail nama admin, tanggal, dan alasan.')
                     ->modalSubmitActionLabel('Simpan Koreksi Stok')
                     ->action(function (Item $record, array $data): void {
-                        $userId = auth()->id() ?? User::where('email', 'admin@admin.com')->value('id') ?? User::first()?->id;
+                        $user = auth()->user();
+                        abort_unless($user instanceof User && $user->hasRole('super_admin'), 403, 'Hanya Super Admin yang berwenang melakukan koreksi stok.');
 
-                        app(InventoryService::class)->adjustStock(
-                            item: $record,
-                            countedQuantity: (int) $data['counted_quantity'],
-                            reason: (string) $data['reason'],
-                            userId: (string) $userId,
-                        );
+                        try {
+                            app(InventoryService::class)->adjustStock(
+                                item: $record,
+                                countedQuantity: (int) $data['counted_quantity'],
+                                reason: (string) $data['reason'],
+                                userId: (string) $user->id,
+                            );
 
-                        Notification::make()
-                            ->title('Stok Berhasil Dikoreksi')
-                            ->body("Stok {$record->name} telah disesuaikan menjadi {$data['counted_quantity']} {$record->unit}.")
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title('Stok Berhasil Dikoreksi')
+                                ->body("Stok {$record->name} telah disesuaikan menjadi {$data['counted_quantity']} {$record->unit}.")
+                                ->success()
+                                ->send();
+                        } catch (\InvalidArgumentException|NotFoundHttpException $e) {
+                            Notification::make()
+                                ->title('Koreksi Stok Gagal')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
                     }),
                 Action::make('print_label')
                     ->label('Cetak Label Aset')
