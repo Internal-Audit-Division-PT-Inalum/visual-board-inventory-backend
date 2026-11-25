@@ -3,12 +3,27 @@
 namespace App\Providers;
 
 use App\Domains\Core\Observers\UserRoleAuditObserver;
+use App\Domains\HR\Models\Department;
+use App\Domains\HR\Models\Employee;
+use App\Domains\HR\Models\EmployeeAttendance;
+use App\Domains\HR\Models\Position;
 use App\Domains\Inventory\Models\Item;
 use App\Domains\Inventory\Models\Location;
 use App\Domains\VisualBoard\Models\Abnormality;
+use App\Domains\VisualBoard\Models\FiveREvaluation;
+use App\Domains\VisualBoard\Models\GeneralDocument;
+use App\Domains\VisualBoard\Models\InspectionCriteria;
+use App\Domains\VisualBoard\Models\MasterWorkstationCriteria;
+use App\Domains\VisualBoard\Models\MonthlySchedule;
+use App\Domains\VisualBoard\Models\ScheduleRecord;
+use App\Domains\VisualBoard\Models\Workstation;
+use App\Domains\VisualBoard\Models\Zone;
 use App\Domains\VisualBoard\Observers\AbnormalityObserver;
+use App\Observers\HrKioskCacheObserver;
 use App\Observers\ItemObserver;
 use App\Observers\LocationObserver;
+use App\Observers\VisualBoardKioskCacheObserver;
+use App\Policies\RolePolicy;
 use App\Repositories\Contracts\AbnormalityRepositoryInterface;
 use App\Repositories\Contracts\BulletinRepositoryInterface;
 use App\Repositories\Contracts\DepartmentRepositoryInterface;
@@ -31,19 +46,24 @@ use App\Repositories\Eloquent\MonthlyScheduleRepository;
 use App\Repositories\Eloquent\SchedulePicRepository;
 use App\Repositories\Eloquent\WorkstationRepository;
 use App\Repositories\Eloquent\ZoneRepository;
+use App\Services\VisualBoard\VisualBoardService;
+use DomainException;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\Permission\Events\RoleAttachedEvent;
 use Spatie\Permission\Events\RoleDetachedEvent;
+use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -75,15 +95,56 @@ class AppServiceProvider extends ServiceProvider
         Item::observe(ItemObserver::class);
         Location::observe(LocationObserver::class);
 
+        Employee::observe(HrKioskCacheObserver::class);
+        EmployeeAttendance::observe(HrKioskCacheObserver::class);
+        Department::observe(HrKioskCacheObserver::class);
+        Position::observe(HrKioskCacheObserver::class);
+
+        Zone::observe(VisualBoardKioskCacheObserver::class);
+        MonthlySchedule::observe(VisualBoardKioskCacheObserver::class);
+        ScheduleRecord::observe(VisualBoardKioskCacheObserver::class);
+        Abnormality::observe(VisualBoardKioskCacheObserver::class);
+        FiveREvaluation::observe(VisualBoardKioskCacheObserver::class);
+        GeneralDocument::observe(VisualBoardKioskCacheObserver::class);
+        Workstation::observe(VisualBoardKioskCacheObserver::class);
+        InspectionCriteria::observe(VisualBoardKioskCacheObserver::class);
+        MasterWorkstationCriteria::observe(VisualBoardKioskCacheObserver::class);
+        Employee::observe(VisualBoardKioskCacheObserver::class);
+        Position::observe(VisualBoardKioskCacheObserver::class);
+
         Event::listen(RoleAttachedEvent::class, [UserRoleAuditObserver::class, 'handleRoleAttached']);
         Event::listen(RoleDetachedEvent::class, [UserRoleAuditObserver::class, 'handleRoleDetached']);
 
-        $clearKioskCache = function () {
-            Cache::forget('inventory:kiosk:locations');
+        // Defense-in-depth: Shield Gate::before bypasses RolePolicy for super_admin, so
+        // canonical RBAC roles must also be guarded at the Eloquent model event layer.
+        Role::deleting(function (Role $role): void {
+            if (in_array($role->name, RolePolicy::CANONICAL_ROLES, true)) {
+                throw new DomainException("Operasi ditolak. Role sistem '{$role->name}' tidak dapat dihapus.");
+            }
+        });
+
+        $handleMediaChange = static function (Media $media): void {
+            if ($media->model_type === Item::class) {
+                $itemId = $media->model_id;
+                DB::afterCommit(static function () use ($itemId): void {
+                    Item::query()->whereKey($itemId)->update(['updated_at' => now()]);
+                    Cache::forget('inventory:kiosk:locations');
+                });
+            } elseif ($media->model_type === Employee::class) {
+                $today = now()->toDateString();
+                DB::afterCommit(static function () use ($today): void {
+                    Cache::forget("hr:kiosk:attendance_summary:{$today}");
+                    VisualBoardService::flushKioskCache();
+                });
+            } elseif (in_array($media->model_type, [Zone::class, GeneralDocument::class, Abnormality::class], true)) {
+                DB::afterCommit(static function (): void {
+                    VisualBoardService::flushKioskCache();
+                });
+            }
         };
-        Media::created($clearKioskCache);
-        Media::updated($clearKioskCache);
-        Media::deleted($clearKioskCache);
+        Media::created($handleMediaChange);
+        Media::updated($handleMediaChange);
+        Media::deleted($handleMediaChange);
 
         Factory::guessFactoryNamesUsing(function (string $modelName) {
             $modelName = class_basename($modelName);
@@ -98,6 +159,14 @@ class AppServiceProvider extends ServiceProvider
         Model::preventLazyLoading($strict);
         Model::preventSilentlyDiscardingAttributes($strict);
         Model::preventAccessingMissingAttributes($strict);
+
+        Password::defaults(function (): Password {
+            $rule = Password::min(8);
+
+            return app()->isProduction()
+                ? $rule->letters()->mixedCase()->numbers()
+                : $rule;
+        });
 
         $trustedProxies = config('security.trusted_proxies', ['127.0.0.1', '::1']);
         if ((is_array($trustedProxies) && $trustedProxies !== []) || (is_string($trustedProxies) && $trustedProxies !== '')) {
