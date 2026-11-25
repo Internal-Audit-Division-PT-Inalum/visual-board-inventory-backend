@@ -25,7 +25,6 @@ test('employee form rejects namecode containing letters and requires numeric dig
             'department_id' => $dept->id,
             'position_id' => $position->id,
             'namecode' => 'EMP12345',
-            'employee_code' => '12345',
             'name' => 'Budi Santoso',
             'is_active' => true,
         ])
@@ -47,7 +46,6 @@ test('employee form accepts pure numeric namecode and creates employee successfu
             'department_id' => $dept->id,
             'position_id' => $position->id,
             'namecode' => '39214171',
-            'employee_code' => '39214171',
             'name' => 'Thaofan D. E. Saputro',
             'is_active' => true,
             'provision_pwa_account' => false,
@@ -76,7 +74,6 @@ test('employee creation with auto provision toggle provisions pwa user and defau
             'department_id' => $dept->id,
             'position_id' => $position->id,
             'namecode' => '39517001',
-            'employee_code' => '39517001',
             'name' => 'Ari Sutoro',
             'is_active' => true,
             'provision_pwa_account' => true,

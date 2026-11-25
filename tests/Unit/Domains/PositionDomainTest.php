@@ -67,7 +67,6 @@ test('it defines hasMany relationship to employees', function () {
         'department_id' => $department->id,
         'position_id' => $position->id,
         'namecode' => '102934',
-        'employee_code' => 'EMP-102934',
         'name' => 'Budi Santoso',
     ]);
 
@@ -90,7 +89,6 @@ test('it automatically synchronizes position_title and hierarchy_level when posi
         'department_id' => $department->id,
         'position_id' => $position->id,
         'namecode' => '102935',
-        'employee_code' => 'EMP-102935',
         'name' => 'Rahmat Hidayat',
     ]);
 
@@ -120,7 +118,6 @@ test('it automatically updates position_title and hierarchy_level when employee 
         'department_id' => $department->id,
         'position_id' => $posStaff->id,
         'namecode' => '102936',
-        'employee_code' => 'EMP-102936',
         'name' => 'Siti Aminah',
     ]);
 
