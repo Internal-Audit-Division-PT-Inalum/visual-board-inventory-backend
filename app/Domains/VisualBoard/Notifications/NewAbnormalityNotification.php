@@ -25,13 +25,21 @@ class NewAbnormalityNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
+        // Database notifications are dispatched in Filament-native schema by AbnormalityService
+        // to avoid duplicate/incompatible notification rows in the Filament bell drawer.
+        return ['mail'];
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        $zoneName = $this->abnormality->zone->name ?? 'Unknown Zone';
+        $this->abnormality->loadMissing('zone');
+
+        $zone = $this->abnormality->zone;
+        $zoneName = $zone !== null ? $zone->name : 'Unknown Zone';
         $foundDate = $this->abnormality->date_found->format('d M Y');
+        $recipientName = property_exists($notifiable, 'name') || isset($notifiable->name)
+            ? (string) $notifiable->name
+            : 'Tim 5R';
 
         $url = Route::has('filament.admin.resources.abnormalities.edit')
             ? route('filament.admin.resources.abnormalities.edit', ['record' => $this->abnormality])
@@ -39,7 +47,7 @@ class NewAbnormalityNotification extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('Laporan Temuan (Abnormality) Baru: ' . $zoneName)
-            ->greeting('Halo ' . $notifiable->name . '!')
+            ->greeting('Halo ' . $recipientName . '!')
             ->line('Sistem telah mencatat adanya temuan (abnormality) baru di area tanggung jawab Anda.')
             ->line('**Zona:** ' . $zoneName)
             ->line('**Tanggal Ditemukan:** ' . $foundDate)

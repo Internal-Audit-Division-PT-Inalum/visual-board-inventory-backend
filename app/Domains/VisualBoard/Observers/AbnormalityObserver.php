@@ -13,6 +13,8 @@ class AbnormalityObserver
      */
     public function created(Abnormality $abnormality): void
     {
+        $abnormality->loadMissing(['zone.picUtama.user', 'zone.picPengganti.user']);
+
         $zone = $abnormality->zone;
 
         if (! $zone) {
@@ -22,7 +24,7 @@ class AbnormalityObserver
         $users = collect([
             $zone->picUtama?->user,
             $zone->picPengganti?->user,
-        ])->filter();
+        ])->filter()->unique('id');
 
         if ($users->isNotEmpty()) {
             Notification::send($users, new NewAbnormalityNotification($abnormality));
