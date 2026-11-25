@@ -21,7 +21,7 @@ class AbnormalityRepository implements AbnormalityRepositoryInterface
 
     public function getAllPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = $this->model->newQuery()->with(['zone', 'pic', 'criteria']);
+        $query = $this->model->newQuery()->with(['zone', 'pic', 'criteria', 'media']);
 
         if (! empty($filters['zone_id'])) {
             $query->where('zone_id', $filters['zone_id']);
@@ -40,7 +40,7 @@ class AbnormalityRepository implements AbnormalityRepositoryInterface
 
     public function findById(string $id): ?Abnormality
     {
-        return $this->model->with(['zone', 'pic', 'criteria', 'monthlySchedule'])->find($id);
+        return $this->model->with(['zone', 'pic', 'criteria', 'monthlySchedule', 'media'])->find($id);
     }
 
     public function create(array $data): Abnormality
@@ -83,7 +83,7 @@ class AbnormalityRepository implements AbnormalityRepositoryInterface
     public function getLatestUnresolved(int $limit = 5): Collection
     {
         return $this->model->newQuery()
-            ->with(['zone', 'pic'])
+            ->with(['zone', 'pic', 'media'])
             ->whereIn('status', ['open', 'in_progress'])
             ->latest('date_found')
             ->limit($limit)

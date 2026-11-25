@@ -31,6 +31,8 @@ class AbnormalityResource extends JsonResource
             'status' => $this->status,
             'progress_percentage' => $this->progress_percentage,
             'is_kaizen' => $this->is_kaizen,
+            'evidence_photos' => $this->whenLoaded('media', fn (): array => $this->serializePhotosForCollection('evidence_photos')),
+            'resolution_photos' => $this->whenLoaded('media', fn (): array => $this->serializePhotosForCollection('resolution_photos')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'zone' => $this->whenLoaded('zone', function () {
