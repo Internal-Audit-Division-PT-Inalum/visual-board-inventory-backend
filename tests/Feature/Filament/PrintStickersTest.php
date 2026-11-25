@@ -8,6 +8,7 @@ use App\Domains\Inventory\Models\Location;
 use App\Filament\Resources\Items\Pages\ListItems;
 use App\Filament\Resources\Locations\Pages\ListLocations;
 use App\Services\Inventory\QrCodeService;
+use Illuminate\Support\Facades\Config;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -122,4 +123,46 @@ test('locations and items tables render print actions', function () {
     Livewire::test(ListItems::class)
         ->assertTableActionExists('print_label')
         ->assertTableBulkActionExists('print_selected_labels');
+});
+
+test('cabinet qr placard renders physical rack coverage in order, respects inventory frontend url, and supports thermal format', function () {
+    Config::set('app.inventory_frontend_url', 'http://172.18.128.133:5174/');
+
+    $admin = User::factory()->create();
+    $admin->assignRole('super_admin');
+
+    $cabinet = Location::factory()->create([
+        'name' => 'Lemari A',
+        'code' => 'LEMARI-A',
+    ]);
+
+    Item::factory()->create(['location_id' => $cabinet->id, 'rack_code' => 'A3-A', 'is_active' => true]);
+    Item::factory()->create(['location_id' => $cabinet->id, 'rack_code' => 'A2-I', 'is_active' => true]);
+    Item::factory()->create(['location_id' => $cabinet->id, 'rack_code' => 'A2-A', 'is_active' => true]);
+    Item::factory()->create(['location_id' => $cabinet->id, 'rack_code' => 'A1', 'is_active' => true]);
+    Item::factory()->create(['location_id' => $cabinet->id, 'rack_code' => 'A3-I', 'is_active' => true]);
+
+    $service = app(QrCodeService::class);
+    expect($service->buildLocationQrUrl($cabinet))
+        ->toBe('http://172.18.128.133:5174/?src=qr&location_id=' . urlencode($cabinet->id));
+
+    $this->actingAs($admin);
+
+    $plakatResponse = $this->get(route('filament.admin.print.locations', ['ids' => $cabinet->id]));
+    $plakatResponse->assertOk()
+        ->assertSee('Plakat QR Pintu Lemari 5R')
+        ->assertSee('Target PWA: http://172.18.128.133:5174')
+        ->assertSee('Cakupan 5 Rak')
+        ->assertSeeInOrder(['A1', 'A2-I', 'A2-A', 'A3-I', 'A3-A'])
+        ->assertDontSee('Target URL QR saat ini menggunakan localhost');
+
+    $thermalResponse = $this->get(route('filament.admin.print.locations', ['ids' => $cabinet->id, 'format' => 'thermal']));
+    $thermalResponse->assertOk()
+        ->assertSee('Pratinjau Stiker Thermal')
+        ->assertSee('LEMARI-A');
+
+    Config::set('app.inventory_frontend_url', 'http://localhost:5174');
+    $localhostWarningResponse = $this->get(route('filament.admin.print.locations', ['ids' => $cabinet->id]));
+    $localhostWarningResponse->assertOk()
+        ->assertSee('Target URL QR saat ini menggunakan localhost');
 });

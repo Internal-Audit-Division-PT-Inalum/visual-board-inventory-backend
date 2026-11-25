@@ -5,6 +5,7 @@ namespace Tests\Feature\Hardening;
 use App\Domains\Core\Models\User;
 use App\Domains\Inventory\Models\Item;
 use App\Domains\Inventory\Models\Location;
+use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -77,6 +78,35 @@ class PrintStickersSecurityTest extends TestCase
 
         foreach ($items->take(5) as $item) {
             $response->assertSee($item->sku);
+        }
+    }
+
+    public function test_lateral_role_authorization_matrix_for_print_endpoints_uses_hydrated_users(): void
+    {
+        $this->seed(RbacSeeder::class);
+
+        $location = Location::factory()->create(['name' => 'Lemari Matrix Print']);
+        $item = Item::factory()->create(['location_id' => $location->id, 'is_active' => true]);
+
+        $pelaksana = User::factory()->create(['email' => 'pelaksana.print@inalum.id']);
+        $pelaksana->assignRole('pelaksana_5r');
+
+        $staff = User::factory()->create(['email' => 'staff.print@inalum.id']);
+        $staff->assignRole('staff_penyelia');
+
+        $manager = User::factory()->create(['email' => 'manager.print@inalum.id']);
+        $manager->assignRole('managerial_staff');
+
+        // pelaksana_5r lacks ViewAny:Location & ViewAny:Item -> strictly 403 Forbidden
+        $this->actingAs($pelaksana->fresh());
+        $this->get("/admin/print/locations?ids={$location->id}")->assertForbidden();
+        $this->get("/admin/print/items?ids={$item->id}")->assertForbidden();
+
+        // staff_penyelia & managerial_staff have ViewAny:Location & ViewAny:Item -> 200 OK
+        foreach ([$staff->fresh(), $manager->fresh(), $this->adminUser->fresh()] as $authorizedUser) {
+            $this->actingAs($authorizedUser);
+            $this->get("/admin/print/locations?ids={$location->id}")->assertOk();
+            $this->get("/admin/print/items?ids={$item->id}")->assertOk();
         }
     }
 }
