@@ -33,8 +33,19 @@ class MonthlySchedulesTable
                 TextColumn::make('status')
                     ->label('Status Approval')
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'draft' => 'Draft',
+                        'in_progress' => 'Sedang Berjalan',
+                        'completed' => 'Selesai',
+                        default => $state,
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        'completed' => 'success',
+                        'in_progress' => 'info',
+                        default => 'warning',
+                    })
                     ->searchable(),
-                TextColumn::make('created_by')
+                TextColumn::make('creator.name')
                     ->label('Dibuat Oleh')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -59,8 +70,8 @@ class MonthlySchedulesTable
                     ->label('Status Approval')
                     ->options([
                         'draft' => 'Draft',
-                        'menunggu_persetujuan' => 'Menunggu Persetujuan',
-                        'disetujui' => 'Disetujui',
+                        'in_progress' => 'Sedang Berjalan',
+                        'completed' => 'Selesai',
                     ]),
                 TrashedFilter::make(),
             ])
