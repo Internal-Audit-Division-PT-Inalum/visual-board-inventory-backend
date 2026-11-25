@@ -9,6 +9,7 @@ use App\Services\Portal\PortalService;
 use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -35,7 +36,7 @@ class BulletinController extends Controller
      */
     public function kioskIndex(Request $request): JsonResponse
     {
-        $limit = (int) $request->input('limit', 10);
+        $limit = max(1, min(50, (int) $request->input('limit', 10)));
         $type = $request->input('type');
         $bulletins = $this->portalService->getKioskBulletins($limit, $type);
 
@@ -50,19 +51,36 @@ class BulletinController extends Controller
      */
     public function kioskDocument(Bulletin $bulletin): BinaryFileResponse
     {
-        if (! $bulletin->document_url) {
+        $now = now();
+
+        if (
+            ! $bulletin->is_active
+            || ($bulletin->published_at !== null && $bulletin->published_at->isAfter($now))
+            || ($bulletin->expired_at !== null && $bulletin->expired_at->isBefore($now))
+        ) {
+            abort(404, 'Dokumen pengumuman tidak tersedia.');
+        }
+
+        $relativePath = is_string($bulletin->document_url) ? ltrim(trim($bulletin->document_url), '/') : '';
+        if ($relativePath === '' || str_contains($relativePath, '..')) {
             abort(404, 'Dokumen tidak ditemukan.');
         }
 
-        $path = storage_path('app/public/' . $bulletin->document_url);
-
-        if (! file_exists($path)) {
+        $disk = Storage::disk('public');
+        if (! $disk->exists($relativePath)) {
             abort(404, 'Dokumen fisik tidak ditemukan.');
         }
 
-        return response()->file($path, [
+        $publicRoot = realpath($disk->path(''));
+        $resolvedPath = realpath($disk->path($relativePath));
+
+        if ($publicRoot === false || $resolvedPath === false || ! str_starts_with($resolvedPath, $publicRoot)) {
+            abort(404, 'Dokumen fisik tidak ditemukan.');
+        }
+
+        return response()->file($resolvedPath, [
             'Content-Type' => 'application/pdf',
-            'Access-Control-Allow-Origin' => '*',
+            'Content-Disposition' => 'inline; filename="' . basename($resolvedPath) . '"',
         ]);
     }
 }

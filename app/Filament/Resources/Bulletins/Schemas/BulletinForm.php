@@ -37,6 +37,7 @@ class BulletinForm
                 FileUpload::make('image_url')
                     ->label('Poster / Gambar (Opsional)')
                     ->image()
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                     ->disk('public')
                     ->directory('bulletins')
                     ->maxSize(5120)
@@ -50,10 +51,14 @@ class BulletinForm
                     ->columnSpanFull(),
                 Select::make('created_by')
                     ->label('Penulis (User)')
-                    ->relationship('author', 'name')
+                    ->relationship('author', 'name', fn ($query) => $query->whereRaw('LOWER(email) NOT LIKE ?', ['%@synthetic.inalum.id']))
+                    ->default(fn () => auth()->id())
                     ->required()
                     ->searchable()
                     ->preload(),
+                DateTimePicker::make('published_at')
+                    ->label('Jadwal Tayang (Opsional)')
+                    ->helperText('Kosongkan agar langsung tayang saat aktif.'),
                 DateTimePicker::make('expired_at')
                     ->label('Batas Waktu Tampil (Expired Date)')
                     ->helperText('Kosongkan jika pengumuman ini berlaku selamanya tanpa batas waktu.'),
