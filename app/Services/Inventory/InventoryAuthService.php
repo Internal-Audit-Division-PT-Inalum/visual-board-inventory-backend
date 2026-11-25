@@ -19,7 +19,8 @@ class InventoryAuthService
      */
     public function login(string $namecode, string $pin): array
     {
-        $employee = Employee::where('namecode', strtoupper($namecode))
+        $employee = Employee::with(['user', 'department'])
+            ->where('namecode', strtoupper($namecode))
             ->where('is_active', true)
             ->first();
 

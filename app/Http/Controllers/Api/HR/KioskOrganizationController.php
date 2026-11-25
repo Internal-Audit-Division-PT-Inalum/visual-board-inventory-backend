@@ -19,6 +19,7 @@ class KioskOrganizationController extends Controller
     public function documents(Request $request): JsonResponse
     {
         $documents = GeneralDocument::organization()
+            ->with('media')
             ->where('is_active', true)
             ->when(
                 $request->filled('category'),

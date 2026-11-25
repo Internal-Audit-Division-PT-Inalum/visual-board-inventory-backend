@@ -41,39 +41,52 @@ class EmployeeAttendanceRepository extends BaseRepository implements EmployeeAtt
     {
         $totalEmployees = Employee::where('is_active', true)->count();
 
-        $presentCount = $this->model->newQuery()->whereDate('date', $date)
+        $presentCount = $this->model->newQuery()
+            ->whereDate('date', $date)
             ->where('status', 'present')
+            ->whereHas('employee', static fn (Builder $query): Builder => $query->where('is_active', true))
             ->count();
 
-        $absences = $this->model->newQuery()->whereDate('date', $date)
+        $absences = $this->model->newQuery()
+            ->whereDate('date', $date)
             ->where('status', '!=', 'present')
-            ->with(['employee:id,name,namecode,user_id,position_title'])
+            ->whereHas('employee', static fn (Builder $query): Builder => $query->where('is_active', true))
+            ->with(['employee:id,name,namecode,user_id,position_title', 'employee.media'])
             ->get();
 
         $sickCount = $absences->where('status', 'sick')->count();
         $leaveCount = $absences->where('status', 'leave')->count();
         $businessTripCount = $absences->where('status', 'business_trip')->count();
 
-        $unavailableToday = $absences->map(function (EmployeeAttendance $attendance): array {
-            $leaveType = 'special_leave';
-            if ($attendance->status === 'sick') {
-                $leaveType = 'sick_leave';
-            } elseif ($attendance->status === 'leave') {
-                $leaveType = 'annual_leave';
-            } elseif ($attendance->status === 'business_trip') {
-                $leaveType = 'business_trip';
-            }
+        $unavailableToday = $absences
+            ->map(function (EmployeeAttendance $attendance): ?array {
+                $employee = $attendance->employee;
+                if ($employee === null) {
+                    return null;
+                }
 
-            return [
-                'user_id' => $attendance->employee->user_id,
-                'name' => $attendance->employee->name ?? $attendance->employee->namecode,
-                'position' => $attendance->employee->position_title ?? 'Staff',
-                'leave_type' => $leaveType,
-                'avatar_url' => $attendance->employee->getFirstMediaUrl('avatar') ?: null,
-            ];
-        })->values()->all();
+                $leaveType = 'special_leave';
+                if ($attendance->status === 'sick') {
+                    $leaveType = 'sick_leave';
+                } elseif ($attendance->status === 'leave') {
+                    $leaveType = 'annual_leave';
+                } elseif ($attendance->status === 'business_trip') {
+                    $leaveType = 'business_trip';
+                }
 
-        $employees = Employee::with(['user:id,name', 'department:id,name'])
+                return [
+                    'user_id' => $employee->user_id,
+                    'name' => $employee->name ?? $employee->namecode,
+                    'position' => $employee->position_title ?? 'Staff',
+                    'leave_type' => $leaveType,
+                    'avatar_url' => $employee->getFirstMediaUrl('avatar') ?: null,
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        $employees = Employee::with(['user:id,name', 'department:id,name', 'position:id,name,hierarchy_level', 'media'])
             ->where('is_active', true)
             ->orderBy('hierarchy_level', 'asc')
             ->orderBy('namecode', 'asc')
@@ -83,13 +96,15 @@ class EmployeeAttendanceRepository extends BaseRepository implements EmployeeAtt
 
         $divisionEmployees = $employees->map(function (Employee $emp) use ($attendancesToday): array {
             $attendance = $attendancesToday->get($emp->id);
+            $position = $emp->position;
 
             return [
                 'user_id' => $emp->id,
+                'namecode' => $emp->namecode,
                 'name' => $emp->name ?? $emp->namecode,
-                'role_label' => $emp->position_title ?? 'Staff',
+                'role_label' => ($position !== null ? $position->name : $emp->position_title) ?? 'Staff',
                 'unit' => $emp->department->name ?? 'Divisi IIA',
-                'hierarchy_level' => $emp->hierarchy_level,
+                'hierarchy_level' => $position !== null ? $position->hierarchy_level : $emp->hierarchy_level,
                 'avatar_url' => $emp->getFirstMediaUrl('avatar') ?: null,
                 'today_status' => $attendance ? $attendance->status : null,
             ];

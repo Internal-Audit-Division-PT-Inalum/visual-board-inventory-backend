@@ -19,7 +19,7 @@ class StoreAbnormalityRequest extends FormRequest
         return [
             'zone_id' => ['required', 'exists:zones,id'],
             'monthly_schedule_id' => ['nullable', 'exists:monthly_schedules,id'],
-            'inspection_criteria_id' => ['nullable', 'exists:inspection_criteria,id'],
+            'inspection_criteria_id' => ['nullable', 'exists:inspection_criterias,id'],
             'date_found' => ['required', 'date'],
             'problem_description' => ['required', 'string', 'max:1000'],
             'countermeasure_plan' => ['nullable', 'string', 'max:1000'],

@@ -37,7 +37,10 @@ class AuthController extends Controller
     {
         $user = $request->user();
 
-        $employee = Employee::where('user_id', $user->id)->first();
+        $employee = Employee::with(['user', 'department'])
+            ->where('user_id', $user->id)
+            ->where('is_active', true)
+            ->first();
 
         if (! $employee) {
             return response()->json([
@@ -58,7 +61,10 @@ class AuthController extends Controller
     public function changePin(ChangePinRequest $request): JsonResponse
     {
         $user = $request->user();
-        $employee = Employee::where('user_id', $user->id)->first();
+        $employee = Employee::with(['user', 'department'])
+            ->where('user_id', $user->id)
+            ->where('is_active', true)
+            ->first();
 
         if (! $employee) {
             return response()->json([

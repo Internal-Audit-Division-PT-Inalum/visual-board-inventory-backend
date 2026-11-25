@@ -13,7 +13,7 @@ class ZoneRepository implements ZoneRepositoryInterface
      */
     public function getAllWithPics(): Collection
     {
-        return Zone::with(['picUtama.user', 'picPengganti.user'])->get();
+        return Zone::with(['picUtama.user', 'picPengganti.user', 'media'])->get();
     }
 
     /**
@@ -21,13 +21,13 @@ class ZoneRepository implements ZoneRepositoryInterface
      */
     public function getAllActive(): Collection
     {
-        return Zone::with(['picUtama.user', 'picPengganti.user'])
+        return Zone::with(['picUtama.user', 'picPengganti.user', 'media'])
             ->where('is_active', true)
             ->get();
     }
 
     public function findById(string $id): ?Zone
     {
-        return Zone::find($id);
+        return Zone::with('media')->find($id);
     }
 }

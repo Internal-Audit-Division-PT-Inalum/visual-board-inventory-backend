@@ -4,8 +4,9 @@ namespace App\Filament\Resources\EmployeeAttendances\Schemas;
 
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\Rules\Unique;
 
 class EmployeeAttendanceForm
 {
@@ -25,7 +26,18 @@ class EmployeeAttendanceForm
                     ->preload(),
                 DatePicker::make('date')
                     ->label('Tanggal')
-                    ->required(),
+                    ->required()
+                    ->unique(
+                        table: 'employee_attendances',
+                        column: 'date',
+                        ignoreRecord: true,
+                        modifyRuleUsing: function (Unique $rule, Get $get): Unique {
+                            return $rule->where('employee_id', $get('employee_id'));
+                        }
+                    )
+                    ->validationMessages([
+                        'unique' => 'Data kehadiran untuk pegawai dan tanggal tersebut sudah tercatat.',
+                    ]),
                 Select::make('status')
                     ->label('Status Kehadiran')
                     ->options([
@@ -36,9 +48,6 @@ class EmployeeAttendanceForm
                     ])
                     ->required()
                     ->searchable(),
-                Textarea::make('notes')
-                    ->label('Catatan Tambahan')
-                    ->columnSpanFull(),
             ]);
     }
 }

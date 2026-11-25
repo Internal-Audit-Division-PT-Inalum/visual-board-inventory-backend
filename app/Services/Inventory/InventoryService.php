@@ -53,16 +53,18 @@ class InventoryService
     /**
      * Kembalikan barang asset.
      * WAJIB DB::transaction + lockForUpdate (GEMINI.md §2).
+     * Bila $assetLoanId diisi (misal dari tombol Kembalikan pada baris pinjaman spesifik di Admin Panel),
+     * pengembalian menargetkan tepat pinjaman tersebut alih-alih FIFO lintas pinjaman.
      */
-    public function returnItem(string $identifier, int $quantity, string $userId, ?string $notes = null, ?string $referenceNumber = null, ?string $clientUuid = null, ?string $occurredAt = null, ?string $employeeId = null): InventoryLedger
+    public function returnItem(string $identifier, int $quantity, string $userId, ?string $notes = null, ?string $referenceNumber = null, ?string $clientUuid = null, ?string $occurredAt = null, ?string $employeeId = null, ?string $assetLoanId = null): InventoryLedger
     {
-        return $this->processTransaction('return', 'asset', $identifier, $quantity, $userId, $notes, $referenceNumber, $clientUuid, $occurredAt, $employeeId);
+        return $this->processTransaction('return', 'asset', $identifier, $quantity, $userId, $notes, $referenceNumber, $clientUuid, $occurredAt, $employeeId, $assetLoanId);
     }
 
     /**
      * Helper to process transaction logic cleanly with idempotency check
      */
-    private function processTransaction(string $type, string $expectedItemType, string $identifier, int $quantity, string $userId, ?string $notes, ?string $referenceNumber, ?string $clientUuid, ?string $occurredAt, ?string $employeeId = null): InventoryLedger
+    private function processTransaction(string $type, string $expectedItemType, string $identifier, int $quantity, string $userId, ?string $notes, ?string $referenceNumber, ?string $clientUuid, ?string $occurredAt, ?string $employeeId = null, ?string $assetLoanId = null): InventoryLedger
     {
         Log::info('processTransaction', ['clientUuid' => $clientUuid]);
 
@@ -70,7 +72,7 @@ class InventoryService
             throw new InvalidItemOperationException('Jumlah kuantitas transaksi harus bernilai lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($type, $expectedItemType, $identifier, $quantity, $userId, $notes, $referenceNumber, $clientUuid, $occurredAt, $employeeId) {
+        return DB::transaction(function () use ($type, $expectedItemType, $identifier, $quantity, $userId, $notes, $referenceNumber, $clientUuid, $occurredAt, $employeeId, $assetLoanId) {
             if ($clientUuid) {
                 $existing = InventoryLedger::where('client_uuid', $clientUuid)->first();
                 if ($existing) {
@@ -98,6 +100,12 @@ class InventoryService
                 throw new NotFoundHttpException('Item tidak ditemukan.');
             }
 
+            if ($type !== 'return' && ! $item->is_active) {
+                throw new InvalidItemOperationException(
+                    "Item \"{$item->name}\" berstatus non-aktif dan tidak dapat ditransaksikan."
+                );
+            }
+
             if ($item->type !== $expectedItemType) {
                 throw new InvalidItemOperationException(
                     "Item \"{$item->name}\" bertipe {$item->type}. Operasi {$type} hanya untuk {$expectedItemType}."
@@ -122,9 +130,15 @@ class InventoryService
                     throw new InvalidItemOperationException('Hanya pegawai yang dapat melakukan peminjaman/pengembalian.');
                 }
 
-                $openLoans = AssetLoan::where('item_id', $item->id)
+                $openLoansQuery = AssetLoan::where('item_id', $item->id)
                     ->where('employee_id', $targetEmployeeId)
-                    ->whereNull('fully_returned_at')
+                    ->whereNull('fully_returned_at');
+
+                if ($assetLoanId !== null) {
+                    $openLoansQuery->whereKey($assetLoanId);
+                }
+
+                $openLoans = $openLoansQuery
                     ->lockForUpdate()
                     ->orderBy('borrowed_at', 'asc')
                     ->get();
@@ -151,10 +165,14 @@ class InventoryService
                 $stockAfter = $stockBefore + $quantity;
             }
 
-            $item->update(['current_stock' => $stockAfter]);
+            $effectiveOccurredAt = $occurredAt ? Carbon::parse($occurredAt) : now();
 
+            // Insert ledger inside a nested SAVEPOINT transaction BEFORE mutating item stock.
+            // On concurrent duplicate client_uuid, SAVEPOINT rollback keeps PostgreSQL's outer
+            // transaction healthy (avoiding SQLSTATE 25P02) and prevents stock double-mutation
+            // on MySQL/SQLite.
             try {
-                $ledger = InventoryLedger::create([
+                $ledger = DB::transaction(fn (): InventoryLedger => InventoryLedger::create([
                     'item_id' => $item->id,
                     'user_id' => $userId,
                     'type' => $type,
@@ -164,10 +182,15 @@ class InventoryService
                     'notes' => $notes,
                     'reference_number' => $referenceNumber,
                     'client_uuid' => $clientUuid,
-                    'occurred_at' => $occurredAt,
-                ]);
+                    'occurred_at' => $effectiveOccurredAt,
+                ]));
             } catch (QueryException $e) {
-                if ($clientUuid && $e->getCode() == '23505' && str_contains($e->getMessage(), 'inventory_ledgers_client_uuid_unique')) {
+                $sqlState = (string) $e->getCode();
+                $isUniqueViolation = in_array($sqlState, ['23505', '23000'], true)
+                    && (str_contains($e->getMessage(), 'inventory_ledgers_client_uuid_unique')
+                        || str_contains($e->getMessage(), 'client_uuid'));
+
+                if ($clientUuid && $isUniqueViolation) {
                     $existing = InventoryLedger::where('client_uuid', $clientUuid)->first();
                     if ($existing && $existing->user_id === $userId) {
                         $existing->setAttribute('is_replayed', true);
@@ -180,6 +203,8 @@ class InventoryService
 
                 throw $e;
             }
+
+            $item->update(['current_stock' => $stockAfter]);
 
             if ($type === 'borrow') {
                 $targetEmployeeId = $employeeId ?? $user?->employee?->id;
@@ -296,6 +321,39 @@ class InventoryService
     }
 
     /**
+     * Buat barang baru secara atomik beserta catatan saldo awal di InventoryLedger bila current_stock > 0.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createItemWithOpeningStock(array $data, string $userId): Item
+    {
+        return DB::transaction(function () use ($data, $userId): Item {
+            $item = Item::create($data);
+            $initialStock = (int) ($item->current_stock ?? 0);
+
+            if ($initialStock > 0) {
+                InventoryLedger::create([
+                    'item_id' => $item->id,
+                    'user_id' => $userId,
+                    'type' => 'in',
+                    'quantity' => $initialStock,
+                    'stock_before' => 0,
+                    'stock_after' => $initialStock,
+                    'notes' => 'Stok awal pendaftaran barang baru',
+                    'reference_number' => 'INIT-' . strtoupper(Str::random(6)),
+                    'occurred_at' => now(),
+                ]);
+            }
+
+            DB::afterCommit(static function (): void {
+                Cache::forget('inventory:kiosk:locations');
+            });
+
+            return $item->load(['location', 'media']);
+        });
+    }
+
+    /**
      * Koreksi stok fisik barang (Stock Opname) — B0.11
      * WAJIB DB::transaction + lockForUpdate + alasan wajib + invalidasi cache kiosk.
      */
@@ -341,8 +399,10 @@ class InventoryService
                 'occurred_at' => now(),
             ]);
 
-            // Invalidate kiosk cache
-            Cache::forget('inventory:kiosk:locations');
+            // Invalidate kiosk cache strictly after transaction commit to prevent stale re-caching
+            DB::afterCommit(static function (): void {
+                Cache::forget('inventory:kiosk:locations');
+            });
 
             Log::info('Inventory: stock adjusted', [
                 'item_id' => $lockedItem->id,

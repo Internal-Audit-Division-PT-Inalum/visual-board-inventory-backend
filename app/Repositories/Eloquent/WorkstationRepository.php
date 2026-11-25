@@ -44,14 +44,14 @@ class WorkstationRepository extends BaseRepository implements WorkstationReposit
         $query = $this->model->newQuery();
 
         if (isset($filters['search'])) {
-            $query->where('name', 'ilike', '%' . $filters['search'] . '%');
+            $query->whereRaw('LOWER(name) LIKE ?', ['%' . strtolower((string) $filters['search']) . '%']);
         }
 
         if (isset($filters['zone_id'])) {
             $query->where('zone_id', $filters['zone_id']);
         }
 
-        return $query->with(['zone:id,name', 'employee:id,namecode', 'employee.user:id,name'])
+        return $query->with(['zone:id,name', 'media', 'employee:id,name,namecode,user_id,position_title', 'employee.user:id,name', 'employee.media'])
             ->latest()
             ->paginate($perPage);
     }
