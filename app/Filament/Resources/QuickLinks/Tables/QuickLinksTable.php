@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Filament\Resources\Bulletins\QuickLinks\Tables;
+namespace App\Filament\Resources\QuickLinks\Tables;
 
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -30,7 +30,7 @@ class QuickLinksTable
             ])
             ->filters([
             ])
-            ->actions([
+            ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ])

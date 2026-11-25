@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Filament\Resources\Bulletins\QuickLinks\Pages;
+namespace App\Filament\Resources\QuickLinks\Pages;
 
-use App\Filament\Resources\Bulletins\QuickLinks\QuickLinkResource;
+use App\Filament\Resources\QuickLinks\QuickLinkResource;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 

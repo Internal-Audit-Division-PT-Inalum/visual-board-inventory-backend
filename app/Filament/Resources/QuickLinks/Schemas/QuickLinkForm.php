@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Filament\Resources\Bulletins\QuickLinks\Schemas;
+namespace App\Filament\Resources\QuickLinks\Schemas;
 
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -20,6 +20,7 @@ class QuickLinkForm
                     ->label('Tautan (URL)')
                     ->required()
                     ->url()
+                    ->rule('url:http,https')
                     ->maxLength(255),
                 TextInput::make('description')
                     ->label('Deskripsi Singkat')

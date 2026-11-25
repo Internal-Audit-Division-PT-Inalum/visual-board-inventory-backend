@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Filament\Resources\Bulletins\QuickLinks;
+namespace App\Filament\Resources\QuickLinks;
 
 use App\Domains\Portal\Models\QuickLink;
-use App\Filament\Resources\Bulletins\QuickLinks\Pages\CreateQuickLink;
-use App\Filament\Resources\Bulletins\QuickLinks\Pages\EditQuickLink;
-use App\Filament\Resources\Bulletins\QuickLinks\Pages\ListQuickLinks;
-use App\Filament\Resources\Bulletins\QuickLinks\Schemas\QuickLinkForm;
-use App\Filament\Resources\Bulletins\QuickLinks\Tables\QuickLinksTable;
+use App\Filament\Resources\QuickLinks\Pages\CreateQuickLink;
+use App\Filament\Resources\QuickLinks\Pages\EditQuickLink;
+use App\Filament\Resources\QuickLinks\Pages\ListQuickLinks;
+use App\Filament\Resources\QuickLinks\Schemas\QuickLinkForm;
+use App\Filament\Resources\QuickLinks\Tables\QuickLinksTable;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -15,6 +15,12 @@ use Filament\Tables\Table;
 class QuickLinkResource extends Resource
 {
     protected static ?string $model = QuickLink::class;
+
+    protected static ?string $modelLabel = 'Tautan Cepat';
+
+    protected static ?string $pluralModelLabel = 'Daftar Tautan Cepat';
+
+    protected static ?string $navigationLabel = 'Tautan Cepat';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Portal & Mading';
 
@@ -36,8 +42,7 @@ class QuickLinkResource extends Resource
 
     public static function getRelations(): array
     {
-        return [
-        ];
+        return [];
     }
 
     public static function getPages(): array
