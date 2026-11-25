@@ -12,6 +12,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -114,6 +116,63 @@ class ExportReportsHardeningTest extends TestCase
 
         $stored = Excel::store($export, $fileName);
         $this->assertTrue($stored);
+
+        $spreadsheet = IOFactory::load(Storage::path($fileName));
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $allValues = [
+            (string) $sheet->getCell('B6')->getValue(),
+            (string) $sheet->getCell('C6')->getValue(),
+            (string) $sheet->getCell('B7')->getValue(),
+            (string) $sheet->getCell('C7')->getValue(),
+        ];
+
+        $this->assertContains("'+EXP-CMD-001", $allValues);
+        $this->assertContains("'=cmd|'/c calc'!A1", $allValues);
+        $this->assertContains("'-SAF-MSK-002", $allValues);
+        $this->assertContains("'@SUM(1+1)*100", $allValues);
+
+        // User-controlled columns must NOT be evaluated as formulas
+        $this->assertNotSame(DataType::TYPE_FORMULA, $sheet->getCell('C6')->getDataType());
+        $this->assertNotSame(DataType::TYPE_FORMULA, $sheet->getCell('C7')->getDataType());
+        // Intentional system variance formula in column I must remain intact
+        $this->assertSame(DataType::TYPE_FORMULA, $sheet->getCell('I6')->getDataType());
+
+        Storage::delete($fileName);
+    }
+
+    public function test_export_inventory_ledger_neutralizes_formula_injection_payloads(): void
+    {
+        $item = Item::factory()->create([
+            'name' => '=HYPERLINK("http://evil.local","Click")',
+            'sku' => '+SKU-INJ-01',
+        ]);
+
+        InventoryLedger::factory()->create([
+            'item_id' => $item->id,
+            'user_id' => $this->adminUser->id,
+            'type' => 'out',
+            'quantity' => 1,
+            'stock_before' => 10,
+            'stock_after' => 9,
+            'reference_number' => '@REF-EVIL',
+            'notes' => "=CMD|' /C calc'!A0",
+            'occurred_at' => now(),
+        ]);
+
+        $export = new InventoryLedgerExport(type: 'all', auditorName: 'Auditor Pentest');
+        $fileName = 'chaos_ledger_formula_injection.xlsx';
+
+        $this->assertTrue(Excel::store($export, $fileName));
+
+        $spreadsheet = IOFactory::load(Storage::path($fileName));
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $this->assertSame('\'=HYPERLINK("http://evil.local","Click")', (string) $sheet->getCell('D6')->getValue());
+        $this->assertSame("'+SKU-INJ-01", (string) $sheet->getCell('E6')->getValue());
+        $this->assertSame("'@REF-EVIL", (string) $sheet->getCell('J6')->getValue());
+        $this->assertSame("'=CMD|' /C calc'!A0", (string) $sheet->getCell('K6')->getValue());
+        $this->assertNotSame(DataType::TYPE_FORMULA, $sheet->getCell('K6')->getDataType());
 
         Storage::delete($fileName);
     }

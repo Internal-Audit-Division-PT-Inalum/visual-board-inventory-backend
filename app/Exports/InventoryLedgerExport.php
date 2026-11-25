@@ -3,10 +3,11 @@
 namespace App\Exports;
 
 use App\Domains\Inventory\Models\InventoryLedger;
+use App\Exports\Concerns\SanitizesExcelFormulas;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -18,8 +19,10 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCustomStartCell, WithEvents, WithHeadings, WithMapping, WithTitle
+class InventoryLedgerExport implements FromQuery, ShouldAutoSize, WithCustomStartCell, WithEvents, WithHeadings, WithMapping, WithTitle
 {
+    use SanitizesExcelFormulas;
+
     private int $rowNumber = 0;
 
     public function __construct(
@@ -30,9 +33,9 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
     ) {}
 
     /**
-     * @return Collection<int, InventoryLedger>
+     * @return Builder<InventoryLedger>
      */
-    public function collection(): Collection
+    public function query(): Builder
     {
         $query = InventoryLedger::query()
             ->with(['item', 'user'])
@@ -66,8 +69,16 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
             $query->where('type', $this->type);
         }
 
+        return $query;
+    }
+
+    /**
+     * @return Collection<int, InventoryLedger>
+     */
+    public function collection(): Collection
+    {
         /** @var Collection<int, InventoryLedger> $ledgers */
-        $ledgers = $query->get();
+        $ledgers = $this->query()->get();
 
         return $ledgers;
     }
@@ -126,15 +137,15 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
         return [
             $this->rowNumber,
             $timestamp,
-            $ledger->user->name ?? 'Sistem',
-            $ledger->item->name ?? '-',
-            $ledger->item->sku ?? '-',
+            $this->sanitizeFormulaValue($ledger->user->name ?? 'Sistem'),
+            $this->sanitizeFormulaValue($ledger->item->name ?? '-'),
+            $this->sanitizeFormulaValue($ledger->item->sku ?? '-'),
             $typeLabel,
             (int) $ledger->quantity,
             (int) $ledger->stock_before,
             (int) $ledger->stock_after,
-            $ledger->reference_number ?? '-',
-            $ledger->notes ?? '-',
+            $this->sanitizeFormulaValue($ledger->reference_number ?? '-'),
+            $this->sanitizeFormulaValue($ledger->notes ?? '-'),
         ];
     }
 
@@ -168,10 +179,12 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
 
                 $typeInfo = $this->type && $this->type !== 'all' ? strtoupper($this->type) : 'SEMUA TIPE';
 
+                $safeAuditorName = $this->sanitizeFormulaValue($this->auditorName);
+
                 $sheet->mergeCells('A3:K3');
                 $sheet->setCellValue(
                     'A3',
-                    "Periode: {$periodInfo} | Filter: {$typeInfo} | Dicetak Pada: " . now()->translatedFormat('d F Y H:i') . " WIB | Oleh: {$this->auditorName}"
+                    "Periode: {$periodInfo} | Filter: {$typeInfo} | Dicetak Pada: " . now()->translatedFormat('d F Y H:i') . " WIB | Oleh: {$safeAuditorName}"
                 );
                 $sheet->getStyle('A3')->getFont()->setSize(10)->setItalic(true)->getColor()->setRGB('475569');
 
@@ -214,13 +227,16 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
                     $sheet->getStyle('G6:I' . $lastDataRow)->getNumberFormat()->setFormatCode('#,##0');
                 }
 
+                $isSingleMutationType = $this->type !== null && $this->type !== '' && $this->type !== 'all';
+
                 $summaryRow = $lastDataRow + 1;
                 $sheet->mergeCells('A' . $summaryRow . ':F' . $summaryRow);
-                $sheet->setCellValue('A' . $summaryRow, 'TOTAL TRANSAKSI MUTASI / UNIT');
-                if ($totalDataRows > 0) {
-                    $sheet->setCellValue('G' . $summaryRow, '=SUM(G6:G' . $lastDataRow . ')');
+                if ($isSingleMutationType) {
+                    $sheet->setCellValue('A' . $summaryRow, 'TOTAL KUANTITAS MUTASI (' . strtoupper($this->type) . ')');
+                    $sheet->setCellValue('G' . $summaryRow, $totalDataRows > 0 ? '=SUM(G6:G' . $lastDataRow . ')' : 0);
                 } else {
-                    $sheet->setCellValue('G' . $summaryRow, 0);
+                    $sheet->setCellValue('A' . $summaryRow, 'TOTAL BARIS MUTASI TERCATAT');
+                    $sheet->setCellValue('G' . $summaryRow, $totalDataRows);
                 }
                 $sheet->getStyle('A' . $summaryRow . ':K' . $summaryRow)->applyFromArray([
                     'font' => ['bold' => true],
@@ -250,7 +266,7 @@ class InventoryLedgerExport implements FromCollection, ShouldAutoSize, WithCusto
 
                 $nameSignRow = $titleSignRow + 4;
                 $sheet->mergeCells('B' . $nameSignRow . ':D' . $nameSignRow);
-                $sheet->setCellValue('B' . $nameSignRow, '( ' . $this->auditorName . ' )');
+                $sheet->setCellValue('B' . $nameSignRow, '( ' . $safeAuditorName . ' )');
                 $sheet->getStyle('B' . $nameSignRow)->getFont()->setBold(true);
                 $sheet->getStyle('B' . $nameSignRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 

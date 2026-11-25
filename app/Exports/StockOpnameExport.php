@@ -3,8 +3,10 @@
 namespace App\Exports;
 
 use App\Domains\Inventory\Models\Item;
+use App\Exports\Concerns\SanitizesExcelFormulas;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -16,8 +18,10 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class StockOpnameExport implements FromCollection, ShouldAutoSize, WithCustomStartCell, WithEvents, WithHeadings, WithMapping, WithTitle
+class StockOpnameExport implements FromQuery, ShouldAutoSize, WithCustomStartCell, WithEvents, WithHeadings, WithMapping, WithTitle
 {
+    use SanitizesExcelFormulas;
+
     private int $rowNumber = 0;
 
     public function __construct(
@@ -26,21 +30,31 @@ class StockOpnameExport implements FromCollection, ShouldAutoSize, WithCustomSta
     ) {}
 
     /**
-     * @return Collection<int, Item>
+     * @return Builder<Item>
      */
-    public function collection(): Collection
+    public function query(): Builder
     {
         $query = Item::query()
             ->with(['location'])
             ->where('is_active', true)
+            ->orderBy('location_id', 'asc')
+            ->orderBy('rack_code', 'asc')
             ->orderBy('name', 'asc');
 
         if ($this->type) {
             $query->where('type', $this->type);
         }
 
+        return $query;
+    }
+
+    /**
+     * @return Collection<int, Item>
+     */
+    public function collection(): Collection
+    {
         /** @var Collection<int, Item> $items */
-        $items = $query->get();
+        $items = $this->query()->get();
 
         return $items;
     }
@@ -89,13 +103,18 @@ class StockOpnameExport implements FromCollection, ShouldAutoSize, WithCustomSta
             default => ucfirst((string) $item->type),
         };
 
+        $locationLabel = $item->location->name ?? '-';
+        if ($item->rack_code !== null && $item->rack_code !== '') {
+            $locationLabel .= ' — Rak ' . $item->rack_code;
+        }
+
         return [
             $this->rowNumber,
-            $item->sku,
-            $item->name,
+            $this->sanitizeFormulaValue($item->sku),
+            $this->sanitizeFormulaValue($item->name),
             $typeLabel,
-            $item->location->name ?? '-',
-            $item->unit,
+            $this->sanitizeFormulaValue($locationLabel),
+            $this->sanitizeFormulaValue($item->unit),
             (int) $item->current_stock,
             '',
             '=IF(ISBLANK(H' . $excelRow . '),"",H' . $excelRow . '-G' . $excelRow . ')',
@@ -122,10 +141,12 @@ class StockOpnameExport implements FromCollection, ShouldAutoSize, WithCustomSta
                 $sheet->setCellValue('A2', 'BERITA ACARA STOCK OPNAME FISIK LOGISTIK & ASET');
                 $sheet->getStyle('A2')->getFont()->setSize(12)->setBold(true)->getColor()->setRGB('0F172A');
 
+                $safeAuditorName = $this->sanitizeFormulaValue($this->auditorName);
+
                 $sheet->mergeCells('A3:J3');
                 $sheet->setCellValue(
                     'A3',
-                    'Divisi Internal Audit | Tanggal Penarikan Data: ' . now()->translatedFormat('d F Y H:i') . ' WIB | Auditor: ' . $this->auditorName
+                    'Divisi Internal Audit | Tanggal Penarikan Data: ' . now()->translatedFormat('d F Y H:i') . ' WIB | Auditor: ' . $safeAuditorName
                 );
                 $sheet->getStyle('A3')->getFont()->setSize(10)->setItalic(true)->getColor()->setRGB('475569');
 
@@ -212,7 +233,7 @@ class StockOpnameExport implements FromCollection, ShouldAutoSize, WithCustomSta
 
                 $nameSignRow = $titleSignRow + 4;
                 $sheet->mergeCells('B' . $nameSignRow . ':C' . $nameSignRow);
-                $sheet->setCellValue('B' . $nameSignRow, '( ' . $this->auditorName . ' )');
+                $sheet->setCellValue('B' . $nameSignRow, '( ' . $safeAuditorName . ' )');
                 $sheet->getStyle('B' . $nameSignRow)->getFont()->setBold(true);
                 $sheet->getStyle('B' . $nameSignRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
