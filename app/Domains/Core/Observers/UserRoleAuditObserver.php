@@ -63,6 +63,22 @@ class UserRoleAuditObserver
             'user_agent' => request()->userAgent(),
             'timestamp' => now()->toIso8601String(),
         ]);
+
+        $activityLogger = activity('security')
+            ->performedOn($targetUser)
+            ->event($eventType)
+            ->withProperties([
+                'mutated_roles' => $mutatedRoles,
+                'roles_before' => $rolesBefore,
+                'roles_after' => $rolesAfter,
+                'ip_address' => request()->ip(),
+            ]);
+
+        if ($actor !== null) {
+            $activityLogger->causedBy($actor);
+        }
+
+        $activityLogger->log("Perubahan peran pengguna ({$eventType})");
     }
 
     /**
@@ -72,6 +88,7 @@ class UserRoleAuditObserver
     {
         $items = $rolesOrIds instanceof Collection ? $rolesOrIds->all() : (array) $rolesOrIds;
         $names = [];
+        $numericIds = [];
 
         foreach ($items as $item) {
             if ($item instanceof RoleContract) {
@@ -81,10 +98,7 @@ class UserRoleAuditObserver
             }
 
             if (is_int($item) || (is_string($item) && is_numeric($item))) {
-                $role = Role::find((int) $item);
-                if ($role !== null) {
-                    $names[] = (string) $role->name;
-                }
+                $numericIds[] = (int) $item;
 
                 continue;
             }
@@ -92,6 +106,16 @@ class UserRoleAuditObserver
             if (is_string($item)) {
                 $names[] = $item;
             }
+        }
+
+        if ($numericIds !== []) {
+            $resolvedNames = Role::query()
+                ->whereIn('id', array_values(array_unique($numericIds)))
+                ->pluck('name')
+                ->map(static fn (mixed $name): string => (string) $name)
+                ->all();
+
+            array_push($names, ...$resolvedNames);
         }
 
         return array_values(array_unique($names));

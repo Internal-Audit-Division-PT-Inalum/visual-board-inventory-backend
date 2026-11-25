@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 class UserForm
 {
@@ -34,7 +35,10 @@ class UserForm
                     ->dehydrateStateUsing(fn ($state) => Hash::make($state))
                     ->dehydrated(fn ($state) => filled($state))
                     ->required(fn (string $context): bool => $context === 'create')
-                    ->maxLength(255),
+                    ->minLength(8)
+                    ->rule(Password::defaults())
+                    ->maxLength(255)
+                    ->helperText('Minimal 8 karakter (produksi mewajibkan kombinasi huruf besar, huruf kecil, dan angka).'),
 
                 Select::make('roles')
                     ->label('Peran (Role)')
@@ -56,8 +60,22 @@ class UserForm
                             return;
                         }
 
-                        $roleIds = array_map('intval', Arr::wrap($state ?? []));
-                        $record->syncRoles($roleIds);
+                        $incomingRoleIds = array_values(array_unique(array_map('intval', Arr::wrap($state ?? []))));
+                        sort($incomingRoleIds);
+
+                        $currentRoleIds = $record->roles()
+                            ->pluck('id')
+                            ->map(static fn (mixed $id): int => (int) $id)
+                            ->unique()
+                            ->sort()
+                            ->values()
+                            ->all();
+
+                        if ($incomingRoleIds === $currentRoleIds) {
+                            return;
+                        }
+
+                        $record->syncRoles($incomingRoleIds);
                     }),
 
                 DateTimePicker::make('email_verified_at')
