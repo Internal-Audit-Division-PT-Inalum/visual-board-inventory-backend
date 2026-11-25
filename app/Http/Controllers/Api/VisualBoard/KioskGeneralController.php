@@ -40,7 +40,9 @@ class KioskGeneralController extends Controller
      */
     public function generalDocuments(Request $request): JsonResponse
     {
-        $query = GeneralDocument::visualBoard()->where('is_active', true)
+        $query = GeneralDocument::visualBoard()
+            ->with('media')
+            ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('created_at');
 
