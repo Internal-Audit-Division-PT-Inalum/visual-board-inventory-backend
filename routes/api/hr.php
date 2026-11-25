@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\HR\DepartmentController;
 use App\Http\Controllers\Api\HR\EmployeeController;
 use App\Http\Controllers\Api\HR\KioskAttendanceController;
 use App\Http\Controllers\Api\HR\KioskOrganizationController;
+use App\Http\Middleware\EnsureAdminApiToken;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('kiosk')->group(function () {
@@ -19,6 +20,9 @@ Route::prefix('kiosk')->group(function () {
 
 Route::middleware(['auth:sanctum', 'throttle:api-authenticated'])->group(function () {
     Route::post('/attendances/scan', [AttendanceController::class, 'scan']);
-    Route::apiResource('departments', DepartmentController::class);
-    Route::apiResource('employees', EmployeeController::class);
+
+    Route::middleware([EnsureAdminApiToken::class])->group(function () {
+        Route::apiResource('departments', DepartmentController::class);
+        Route::apiResource('employees', EmployeeController::class);
+    });
 });
