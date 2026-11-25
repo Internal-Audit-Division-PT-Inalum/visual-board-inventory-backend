@@ -5,7 +5,10 @@ namespace App\Filament\Resources\Workstations\Tables;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 
 class WorkstationTable
@@ -22,9 +25,10 @@ class WorkstationTable
                     ->label('Zona')
                     ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('employee.namecode')
+                Tables\Columns\TextColumn::make('employee.name')
                     ->label('Pegawai')
-                    ->searchable()
+                    ->description(fn ($record): string => $record->employee->namecode ?? '-')
+                    ->searchable(['employees.name', 'employees.namecode'])
                     ->sortable(),
                 Tables\Columns\IconColumn::make('is_active')
                     ->label('Status')
@@ -38,6 +42,7 @@ class WorkstationTable
                 Tables\Filters\SelectFilter::make('zone')
                     ->relationship('zone', 'name')
                     ->label('Filter Zona'),
+                TrashedFilter::make(),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -45,6 +50,8 @@ class WorkstationTable
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
+                    ForceDeleteBulkAction::make(),
+                    RestoreBulkAction::make(),
                 ]),
             ]);
     }

@@ -18,11 +18,15 @@ class MasterWorkstationCriteriaResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Sumber Daya Manusia';
+    protected static string|\UnitEnum|null $navigationGroup = 'Visual Board 5R';
+
+    protected static ?int $navigationSort = 13;
 
     protected static ?string $modelLabel = 'Kriteria Standar Meja 5R';
 
     protected static ?string $pluralModelLabel = 'Kriteria Standar Meja 5R';
+
+    protected static ?string $recordTitleAttribute = 'standard_criteria';
 
     public static function form(Schema $schema): Schema
     {

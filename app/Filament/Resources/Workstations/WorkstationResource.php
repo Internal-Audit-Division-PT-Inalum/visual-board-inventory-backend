@@ -11,20 +11,24 @@ use App\Filament\Resources\Workstations\Tables\WorkstationTable;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class WorkstationResource extends Resource
 {
     protected static ?string $model = Workstation::class;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Sumber Daya Manusia';
+    protected static string|\UnitEnum|null $navigationGroup = 'Visual Board 5R';
 
-    protected static ?int $navigationSort = 24;
+    protected static ?int $navigationSort = 12;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-computer-desktop';
 
     protected static ?string $modelLabel = 'Meja (Workstation)';
 
     protected static ?string $pluralModelLabel = 'Daftar Meja';
+
+    protected static ?string $recordTitleAttribute = 'name';
 
     public static function form(Schema $schema): Schema
     {
@@ -50,5 +54,13 @@ class WorkstationResource extends Resource
             'create' => CreateWorkstation::route('/create'),
             'edit' => EditWorkstation::route('/{record}/edit'),
         ];
+    }
+
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        return parent::getRecordRouteBindingEloquentQuery()
+            ->withoutGlobalScopes([
+                SoftDeletingScope::class,
+            ]);
     }
 }

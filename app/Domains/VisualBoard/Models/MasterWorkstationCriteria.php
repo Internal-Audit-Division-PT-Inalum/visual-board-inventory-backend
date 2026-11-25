@@ -15,4 +15,8 @@ class MasterWorkstationCriteria extends Model
         'standard_criteria',
         'is_active',
     ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
 }
