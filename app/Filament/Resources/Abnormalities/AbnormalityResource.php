@@ -28,7 +28,7 @@ class AbnormalityResource extends Resource
 
     protected static ?int $navigationSort = 15;
 
-    protected static ?string $recordTitleAttribute = 'description';
+    protected static ?string $recordTitleAttribute = 'problem_description';
 
     public static function form(Schema $schema): Schema
     {

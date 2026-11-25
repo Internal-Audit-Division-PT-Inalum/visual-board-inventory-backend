@@ -17,7 +17,7 @@ class UserResource extends Resource
 {
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('email', 'not like', '%@synthetic.inalum.id');
+        return parent::getEloquentQuery()->whereRaw('LOWER(email) NOT LIKE ?', ['%@synthetic.inalum.id']);
     }
 
     protected static ?string $model = User::class;

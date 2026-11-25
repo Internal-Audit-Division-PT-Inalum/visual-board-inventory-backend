@@ -28,7 +28,7 @@ class InspectionCriteriaResource extends Resource
 
     protected static ?int $navigationSort = 13;
 
-    protected static ?string $recordTitleAttribute = 'criteria';
+    protected static ?string $recordTitleAttribute = 'description';
 
     public static function form(Schema $schema): Schema
     {

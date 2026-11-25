@@ -38,7 +38,7 @@ class AssetLoanResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['item', 'employee', 'borrowLedger', 'returns']);
+            ->with(['item', 'employee', 'borrowLedger', 'returns.ledger.user']);
     }
 
     public static function getRelations(): array

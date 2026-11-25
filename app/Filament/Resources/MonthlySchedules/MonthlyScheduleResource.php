@@ -13,7 +13,9 @@ use App\Filament\Resources\MonthlySchedules\Tables\MonthlySchedulesTable;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class MonthlyScheduleResource extends Resource
@@ -30,7 +32,21 @@ class MonthlyScheduleResource extends Resource
 
     protected static ?int $navigationSort = 14;
 
-    protected static ?string $recordTitleAttribute = 'month';
+    protected static ?string $recordTitleAttribute = 'period_month';
+
+    public static function getRecordTitle(?Model $record): string|Htmlable|null
+    {
+        if (! $record instanceof MonthlySchedule) {
+            return parent::getRecordTitle($record);
+        }
+
+        $period = $record->period_month->translatedFormat('F Y');
+        $zoneName = $record->relationLoaded('zone') ? $record->zone?->name : null;
+
+        return is_string($zoneName) && $zoneName !== ''
+            ? "{$zoneName} — {$period}"
+            : $period;
+    }
 
     public static function form(Schema $schema): Schema
     {
