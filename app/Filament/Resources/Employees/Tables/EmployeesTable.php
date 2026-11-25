@@ -12,10 +12,12 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\FontFamily;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -31,10 +33,9 @@ class EmployeesTable
                     ->sortable(),
                 TextColumn::make('namecode')
                     ->label('Namecode')
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('employee_code')
-                    ->label('Kode Pegawai')
+                    ->fontFamily(FontFamily::Mono)
+                    ->copyable()
+                    ->copyMessage('Namecode disalin')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('department.name')
@@ -56,7 +57,7 @@ class EmployeesTable
                         2 => 'warning',
                         3 => 'info',
                         4 => 'primary',
-                        5 => 'secondary',
+                        5 => 'gray',
                         6 => 'success',
                         7 => 'gray',
                         default => 'gray',
@@ -91,13 +92,15 @@ class EmployeesTable
             ])
             ->filters([
             ])
-            ->actions([
+            ->recordActions([
                 ActionGroup::make([
                     EditAction::make(),
 
                     Action::make('reset_pin')
                         ->label('Set/Reset PIN')
                         ->icon('heroicon-o-key')
+                        ->visible(fn (Employee $record): bool => Gate::allows('update', $record))
+                        ->authorize(fn (Employee $record): bool => Gate::allows('update', $record))
                         ->form([
                             TextInput::make('new_pin')
                                 ->label('PIN Baru')
@@ -106,7 +109,9 @@ class EmployeesTable
                                 ->length(6)
                                 ->numeric(),
                         ])
-                        ->action(function ($record, array $data) {
+                        ->action(function (Employee $record, array $data): void {
+                            Gate::authorize('update', $record);
+
                             $record->update([
                                 'pin' => Hash::make($data['new_pin']),
                                 'pin_set_at' => now(),
@@ -114,7 +119,9 @@ class EmployeesTable
                                 'pin_failed_attempts' => 0,
                                 'pin_locked_until' => null,
                             ]);
-                            Notification::make()->title('PIN berhasil direset.')->success()->send();
+                            $record->user?->tokens()->delete();
+
+                            Notification::make()->title('PIN berhasil direset dan sesi aktif dicabut.')->success()->send();
                         }),
 
                     Action::make('unlock')
@@ -122,8 +129,11 @@ class EmployeesTable
                         ->icon('heroicon-o-lock-open')
                         ->color('warning')
                         ->requiresConfirmation()
-                        ->visible(fn ($record) => $record->pin_locked_until && $record->pin_locked_until->isFuture())
-                        ->action(function ($record) {
+                        ->visible(fn (Employee $record): bool => Gate::allows('update', $record) && $record->pin_locked_until !== null && $record->pin_locked_until->isFuture())
+                        ->authorize(fn (Employee $record): bool => Gate::allows('update', $record))
+                        ->action(function (Employee $record): void {
+                            Gate::authorize('update', $record);
+
                             $record->update([
                                 'pin_failed_attempts' => 0,
                                 'pin_locked_until' => null,
@@ -136,23 +146,30 @@ class EmployeesTable
                         ->icon('heroicon-o-arrow-right-on-rectangle')
                         ->color('danger')
                         ->requiresConfirmation()
-                        ->visible(fn ($record) => $record->user !== null)
-                        ->action(function ($record) {
-                            $record->user->tokens()->delete();
+                        ->visible(fn (Employee $record): bool => Gate::allows('update', $record) && $record->user !== null)
+                        ->authorize(fn (Employee $record): bool => Gate::allows('update', $record))
+                        ->action(function (Employee $record): void {
+                            Gate::authorize('update', $record);
+
+                            $record->user?->tokens()->delete();
                             Notification::make()->title('Semua sesi PWA berhasil dicabut.')->success()->send();
                         }),
                 ]),
             ])
-            ->bulkActions([
+            ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                     BulkAction::make('provision_users')
                         ->label('Provision PWA Accounts')
                         ->icon('heroicon-o-user-plus')
-                        ->action(function (Collection $records) {
+                        ->visible(fn (): bool => Gate::allows('create', User::class) && (auth()->user()?->can('Update:Employee') ?? false))
+                        ->authorize(fn (): bool => Gate::allows('create', User::class) && (auth()->user()?->can('Update:Employee') ?? false))
+                        ->action(function (Collection $records): void {
+                            Gate::authorize('create', User::class);
+
                             $count = 0;
                             foreach ($records->whereNull('user_id') as $employee) {
-                                if (! $employee instanceof Employee) {
+                                if (! $employee instanceof Employee || ! Gate::allows('update', $employee)) {
                                     continue;
                                 }
 
@@ -164,7 +181,12 @@ class EmployeesTable
                                         'password' => Hash::make(Str::random(16)),
                                     ]
                                 );
-                                $employee->update(['user_id' => $user->id]);
+                                $employee->update([
+                                    'user_id' => $user->id,
+                                    'pin' => $employee->pin ?? Hash::make('123456'),
+                                    'pin_set_at' => $employee->pin_set_at ?? now(),
+                                    'must_change_pin' => $employee->pin === null ? true : $employee->must_change_pin,
+                                ]);
                                 $count++;
                             }
                             Notification::make()->title("$count akun berhasil di-provision.")->success()->send();
