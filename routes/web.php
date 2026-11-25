@@ -11,7 +11,7 @@ Route::get('/login', function () {
     return redirect()->route('filament.admin.auth.login');
 })->name('login');
 
-Route::middleware(['auth'])->prefix('admin/print')->name('filament.admin.print.')->group(function () {
+Route::middleware(['auth', 'verified'])->prefix('admin/print')->name('filament.admin.print.')->group(function () {
     Route::get('/locations', [PrintStickerController::class, 'printLocations'])->name('locations');
     Route::get('/items', [PrintStickerController::class, 'printItems'])->name('items');
 });
