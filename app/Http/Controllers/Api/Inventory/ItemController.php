@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Inventory;
 
+use App\Domains\Inventory\Models\Item;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreItemRequest;
 use App\Http\Requests\Inventory\TransactItemRequest;
@@ -13,6 +14,7 @@ use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Inventory Domain
@@ -65,10 +67,15 @@ class ItemController extends Controller
      */
     public function store(StoreItemRequest $request): JsonResponse
     {
-        $item = $this->repository->create($request->validated());
+        Gate::authorize('create', Item::class);
+
+        $item = $this->service->createItemWithOpeningStock(
+            $request->validated(),
+            (string) $request->user()->id
+        );
 
         return ApiResponse::success(
-            new ItemResource($item->load('location')),
+            new ItemResource($item),
             'Barang berhasil ditambahkan.',
             [],
             201
@@ -88,7 +95,9 @@ class ItemController extends Controller
             return ApiResponse::error('Barang tidak ditemukan.', [], 404);
         }
 
-        $this->repository->delete($item);
+        Gate::authorize('delete', $data);
+
+        $this->repository->delete($data->id);
 
         return ApiResponse::success(null, 'Barang berhasil dihapus.');
     }

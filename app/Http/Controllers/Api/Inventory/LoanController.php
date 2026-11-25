@@ -14,6 +14,7 @@ class LoanController extends Controller
     public function mine(Request $request): JsonResponse|AnonymousResourceCollection
     {
         $user = $request->user();
+        $user->loadMissing('employee');
 
         if (! $user->employee) {
             return response()->json([
@@ -22,7 +23,7 @@ class LoanController extends Controller
             ], 403);
         }
 
-        $query = AssetLoan::with(['item', 'returns'])
+        $query = AssetLoan::with(['item.media', 'returns'])
             ->where('employee_id', $user->employee->id)
             ->latest('borrowed_at');
 

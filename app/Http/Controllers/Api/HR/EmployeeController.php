@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\HR;
 
+use App\Domains\HR\Models\Employee;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HR\StoreEmployeeRequest;
 use App\Http\Resources\Api\HR\EmployeeResource;
@@ -11,6 +12,7 @@ use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group HR Domain
@@ -26,6 +28,8 @@ class EmployeeController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('viewAny', Employee::class);
+
         $employees = $this->repository->getAllPaginated(
             $request->only(['search', 'department_id']),
             $request->input('per_page', 15)
@@ -36,6 +40,8 @@ class EmployeeController extends Controller
 
     public function store(StoreEmployeeRequest $request): JsonResponse
     {
+        Gate::authorize('create', Employee::class);
+
         $employee = $this->service->createEmployee($request->validated());
 
         return ApiResponse::success(
@@ -54,6 +60,8 @@ class EmployeeController extends Controller
             return ApiResponse::error('Pegawai tidak ditemukan.', [], 404);
         }
 
+        Gate::authorize('view', $employee);
+
         return ApiResponse::success(new EmployeeResource($employee));
     }
 
@@ -64,6 +72,8 @@ class EmployeeController extends Controller
         if (! $employee) {
             return ApiResponse::error('Pegawai tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('update', $employee);
 
         $updated = $this->service->updateEmployee($id, $request->validated());
 
@@ -77,6 +87,8 @@ class EmployeeController extends Controller
         if (! $employee) {
             return ApiResponse::error('Pegawai tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('delete', $employee);
 
         $this->service->deleteEmployee($id);
 

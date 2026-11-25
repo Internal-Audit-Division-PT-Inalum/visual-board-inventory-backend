@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Inventory;
 
+use App\Domains\Inventory\Models\Location;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\StoreLocationRequest;
 use App\Http\Requests\Inventory\UpdateLocationRequest;
@@ -9,6 +10,7 @@ use App\Http\Resources\Api\Inventory\LocationResource;
 use App\Repositories\Contracts\LocationRepositoryInterface;
 use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group Inventory Domain
@@ -62,6 +64,8 @@ class LocationController extends Controller
      */
     public function store(StoreLocationRequest $request): JsonResponse
     {
+        Gate::authorize('create', Location::class);
+
         $location = $this->repository->create($request->validated());
 
         return ApiResponse::success(
@@ -85,6 +89,8 @@ class LocationController extends Controller
             return ApiResponse::error('Lokasi tidak ditemukan.', [], 404);
         }
 
+        Gate::authorize('update', $data);
+
         $updated = $this->repository->update($location, $request->validated());
 
         return ApiResponse::success(
@@ -105,6 +111,8 @@ class LocationController extends Controller
         if (! $data) {
             return ApiResponse::error('Lokasi tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('delete', $data);
 
         $this->repository->delete($location);
 

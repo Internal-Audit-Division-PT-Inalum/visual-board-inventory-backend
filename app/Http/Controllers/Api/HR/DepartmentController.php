@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\HR;
 
+use App\Domains\HR\Models\Department;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HR\StoreDepartmentRequest;
 use App\Http\Resources\Api\HR\DepartmentResource;
@@ -11,6 +12,7 @@ use App\Shared\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * @group HR Domain
@@ -26,6 +28,8 @@ class DepartmentController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('viewAny', Department::class);
+
         $departments = $this->repository->getAllPaginated(
             $request->only(['search', 'is_active']),
             $request->input('per_page', 15)
@@ -36,6 +40,8 @@ class DepartmentController extends Controller
 
     public function store(StoreDepartmentRequest $request): JsonResponse
     {
+        Gate::authorize('create', Department::class);
+
         $department = $this->service->createDepartment($request->validated());
 
         return ApiResponse::success(
@@ -54,6 +60,8 @@ class DepartmentController extends Controller
             return ApiResponse::error('Departemen tidak ditemukan.', [], 404);
         }
 
+        Gate::authorize('view', $department);
+
         return ApiResponse::success(new DepartmentResource($department));
     }
 
@@ -64,6 +72,8 @@ class DepartmentController extends Controller
         if (! $department) {
             return ApiResponse::error('Departemen tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('update', $department);
 
         $updated = $this->service->updateDepartment($id, $request->validated());
 
@@ -77,6 +87,8 @@ class DepartmentController extends Controller
         if (! $department) {
             return ApiResponse::error('Departemen tidak ditemukan.', [], 404);
         }
+
+        Gate::authorize('delete', $department);
 
         $this->service->deleteDepartment($id);
 
