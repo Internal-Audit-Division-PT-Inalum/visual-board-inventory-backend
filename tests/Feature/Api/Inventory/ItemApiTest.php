@@ -5,9 +5,13 @@ use App\Domains\HR\Models\Employee;
 use App\Domains\Inventory\Models\Item;
 use App\Domains\Inventory\Models\Location;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
     $this->user = User::factory()->create();
+    $this->user->assignRole('super_admin');
     Employee::factory()->create([
         'user_id' => $this->user->id,
     ]);

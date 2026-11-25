@@ -2,9 +2,13 @@
 
 use App\Domains\Core\Models\User;
 use App\Domains\Inventory\Models\Location;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
     $this->user = User::factory()->create();
+    $this->user->assignRole('super_admin');
 });
 
 it('can list all locations', function () {

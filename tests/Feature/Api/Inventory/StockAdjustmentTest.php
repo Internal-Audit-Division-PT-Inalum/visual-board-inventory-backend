@@ -8,6 +8,7 @@ use App\Domains\Inventory\Models\Location;
 use App\Filament\Resources\Items\Pages\CreateItem;
 use App\Services\Inventory\InventoryService;
 use Illuminate\Support\Facades\Cache;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -148,24 +149,25 @@ it('throws NotFoundHttpException when item identifier is not found', function ()
     );
 })->throws(NotFoundHttpException::class, 'Item tidak ditemukan.');
 
-it('creates initial stock ledger on item registration when current_stock > 0', function () {
-    $item = Item::create([
-        'location_id' => $this->location->id,
-        'name' => 'Barang Baru',
-        'sku' => 'INIT-TEST-001',
-        'type' => 'consumable',
-        'unit' => 'pcs',
-        'current_stock' => 20,
-        'minimum_stock' => 5,
-        'is_active' => true,
-    ]);
+it('creates initial stock ledger atomically on item registration via CreateItem when current_stock > 0', function () {
+    $this->user->assignRole('super_admin');
+    $this->actingAs($this->user);
 
-    $page = new CreateItem;
-    $refProperty = new ReflectionProperty($page, 'record');
-    $refProperty->setValue($page, $item);
+    Livewire::test(CreateItem::class)
+        ->fillForm([
+            'location_id' => $this->location->id,
+            'name' => 'Barang Baru',
+            'sku' => 'INIT-TEST-001',
+            'type' => 'consumable',
+            'unit' => 'pcs',
+            'current_stock' => 20,
+            'minimum_stock' => 5,
+            'is_active' => true,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
 
-    $refMethod = new ReflectionMethod($page, 'afterCreate');
-    $refMethod->invoke($page);
+    $item = Item::where('sku', 'INIT-TEST-001')->firstOrFail();
 
     $ledger = $item->ledgers()->latest()->first();
     expect($ledger)->not->toBeNull()
@@ -173,7 +175,7 @@ it('creates initial stock ledger on item registration when current_stock > 0', f
         ->and($ledger->quantity)->toBe(20)
         ->and($ledger->stock_before)->toBe(0)
         ->and($ledger->stock_after)->toBe(20)
-        ->and($ledger->notes)->toBe('Saldo awal barang saat registrasi di sistem')
+        ->and($ledger->notes)->toBe('Stok awal pendaftaran barang baru')
         ->and($ledger->reference_number)->toStartWith('INIT-');
 });
 
