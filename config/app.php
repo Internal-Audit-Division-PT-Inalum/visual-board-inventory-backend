@@ -54,7 +54,7 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
-    'inventory_frontend_url' => env('INVENTORY_FRONTEND_URL', 'https://inventory.inalum.id'),
+    'inventory_frontend_url' => env('INVENTORY_FRONTEND_URL') ?: env('PWA_ORIGIN', 'https://inventory.inalum.id'),
 
     /*
     |--------------------------------------------------------------------------
