@@ -136,7 +136,6 @@ class InventoryDemoSeeder extends Seeder
                     'user_id' => $user->id,
                     'department_id' => $dept->id,
                     'name' => $auditorData['name'],
-                    'employee_code' => $auditorData['name'] . ' / ' . $auditorData['namecode'],
                     'position_title' => $auditorData['position_title'],
                     'hierarchy_level' => $auditorData['hierarchy_level'],
                     'is_active' => true,
