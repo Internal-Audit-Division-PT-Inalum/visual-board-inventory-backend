@@ -11,7 +11,7 @@ beforeEach(function () {
     Role::firstOrCreate(['name' => 'managerial_staff', 'guard_name' => 'web']);
 
     $this->user = User::factory()->create();
-    $this->user->assignRole('staff_penyelia');
+    $this->user->assignRole('super_admin');
 
     $this->zone = Zone::factory()->create();
     $this->abnormality = Abnormality::factory()->create([

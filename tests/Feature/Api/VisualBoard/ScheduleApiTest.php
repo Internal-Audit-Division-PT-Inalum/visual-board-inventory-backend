@@ -5,9 +5,13 @@ use App\Domains\VisualBoard\Models\InspectionCriteria;
 use App\Domains\VisualBoard\Models\MonthlySchedule;
 use App\Domains\VisualBoard\Models\ScheduleRecord;
 use App\Domains\VisualBoard\Models\Zone;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
     $this->user = User::factory()->create();
+    $this->user->assignRole('super_admin');
     $this->zone = Zone::factory()->create(['name' => 'Zona 1 - Produksi']);
 
     $this->criteria = InspectionCriteria::factory()->create([

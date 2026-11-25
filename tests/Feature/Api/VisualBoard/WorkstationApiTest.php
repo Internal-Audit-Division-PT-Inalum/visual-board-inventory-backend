@@ -8,9 +8,13 @@ use App\Domains\Inventory\Models\Location;
 use App\Domains\VisualBoard\Models\Workstation;
 use App\Domains\VisualBoard\Models\Zone;
 use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
     $this->admin = User::factory()->create();
+    $this->admin->assignRole('super_admin');
     $this->zone = Zone::factory()->create();
 });
 
