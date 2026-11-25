@@ -5,6 +5,7 @@ namespace App\Domains\Inventory\Models;
 use App\Domains\Core\Models\User;
 use App\Shared\Concerns\HasUlid;
 use Database\Factories\InventoryLedgerFactory;
+use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $reference_number
  * @property string|null $client_uuid
- * @property string|null $occurred_at
+ * @property Carbon|null $occurred_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Item|null $item
@@ -53,14 +54,26 @@ class InventoryLedger extends Model
         'quantity' => 'integer',
         'stock_before' => 'integer',
         'stock_after' => 'integer',
+        'occurred_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(static function (): void {
+            throw new DomainException('Buku besar inventaris bersifat append-only dan tidak dapat diubah.');
+        });
+
+        static::deleting(static function (): void {
+            throw new DomainException('Buku besar inventaris bersifat append-only dan tidak dapat dihapus.');
+        });
+    }
 
     /**
      * @return BelongsTo<Item, $this>
      */
     public function item(): BelongsTo
     {
-        return $this->belongsTo(Item::class);
+        return $this->belongsTo(Item::class)->withTrashed();
     }
 
     /**

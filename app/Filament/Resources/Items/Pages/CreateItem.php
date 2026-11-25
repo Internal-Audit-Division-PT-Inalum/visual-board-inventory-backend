@@ -2,47 +2,39 @@
 
 namespace App\Filament\Resources\Items\Pages;
 
-use App\Domains\Core\Models\User;
 use App\Domains\Inventory\Models\Item;
 use App\Filament\Resources\Items\ItemResource;
+use App\Services\Inventory\InventoryService;
 use Filament\Resources\Pages\CreateRecord;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class CreateItem extends CreateRecord
 {
     protected static string $resource = ItemResource::class;
 
-    protected function afterCreate(): void
+    /**
+     * Atomically creates the Item together with its opening InventoryLedger row
+     * inside a single database transaction when initial current_stock > 0.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function handleRecordCreation(array $data): Model
     {
-        /** @var Item $record */
-        $record = $this->record;
+        $userId = auth()->id();
+        abort_if($userId === null, 403, 'Sesi autentikasi tidak valid.');
 
-        if ($record->current_stock > 0) {
-            $userId = auth()->id() ?? User::first()?->id;
+        $item = app(InventoryService::class)->createItemWithOpeningStock($data, (string) $userId);
 
-            if ($userId) {
-                $record->ledgers()->create([
-                    'user_id' => $userId,
-                    'type' => 'in',
-                    'quantity' => (int) $record->current_stock,
-                    'stock_before' => 0,
-                    'stock_after' => (int) $record->current_stock,
-                    'notes' => 'Saldo awal barang saat registrasi di sistem',
-                    'reference_number' => 'INIT-' . strtoupper(Str::random(6)),
-                    'occurred_at' => now(),
-                ]);
-
-                Cache::forget('inventory:kiosk:locations');
-
-                Log::info('Inventory: initial stock ledger recorded', [
-                    'item_id' => $record->id,
-                    'item_name' => $record->name,
-                    'quantity' => $record->current_stock,
-                    'user_id' => $userId,
-                ]);
-            }
+        if ((int) $item->current_stock > 0) {
+            Log::info('Inventory: initial stock ledger recorded', [
+                'item_id' => $item->id,
+                'item_name' => $item->name,
+                'quantity' => $item->current_stock,
+                'user_id' => $userId,
+            ]);
         }
+
+        return $item;
     }
 }

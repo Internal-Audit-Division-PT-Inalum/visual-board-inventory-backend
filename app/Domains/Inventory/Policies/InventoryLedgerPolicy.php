@@ -24,51 +24,51 @@ class InventoryLedgerPolicy
 
     public function create(AuthUser $authUser): bool
     {
-        return $authUser->can('Create:InventoryLedger');
+        return false;
     }
 
     public function update(AuthUser $authUser, InventoryLedger $inventoryLedger): bool
     {
-        return $authUser->can('Update:InventoryLedger');
+        return false;
     }
 
     public function delete(AuthUser $authUser, InventoryLedger $inventoryLedger): bool
     {
-        return $authUser->can('Delete:InventoryLedger');
+        return false;
     }
 
     public function deleteAny(AuthUser $authUser): bool
     {
-        return $authUser->can('DeleteAny:InventoryLedger');
+        return false;
     }
 
     public function restore(AuthUser $authUser, InventoryLedger $inventoryLedger): bool
     {
-        return $authUser->can('Restore:InventoryLedger');
+        return false;
     }
 
     public function forceDelete(AuthUser $authUser, InventoryLedger $inventoryLedger): bool
     {
-        return $authUser->can('ForceDelete:InventoryLedger');
+        return false;
     }
 
     public function forceDeleteAny(AuthUser $authUser): bool
     {
-        return $authUser->can('ForceDeleteAny:InventoryLedger');
+        return false;
     }
 
     public function restoreAny(AuthUser $authUser): bool
     {
-        return $authUser->can('RestoreAny:InventoryLedger');
+        return false;
     }
 
     public function replicate(AuthUser $authUser, InventoryLedger $inventoryLedger): bool
     {
-        return $authUser->can('Replicate:InventoryLedger');
+        return false;
     }
 
     public function reorder(AuthUser $authUser): bool
     {
-        return $authUser->can('Reorder:InventoryLedger');
+        return false;
     }
 }
