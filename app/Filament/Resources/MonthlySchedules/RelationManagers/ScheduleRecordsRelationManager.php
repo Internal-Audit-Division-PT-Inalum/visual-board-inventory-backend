@@ -24,6 +24,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class ScheduleRecordsRelationManager extends RelationManager
 {
@@ -86,6 +87,8 @@ class ScheduleRecordsRelationManager extends RelationManager
                     ->color('primary')
                     ->modalWidth('4xl')
                     ->modalSubmitActionLabel('Simpan Ceklis')
+                    ->visible(fn (RelationManager $livewire): bool => Gate::allows('update', $livewire->getOwnerRecord()))
+                    ->authorize(fn (RelationManager $livewire): bool => Gate::allows('update', $livewire->getOwnerRecord()))
                     ->form(function (RelationManager $livewire) {
                         $monthlySchedule = $livewire->getOwnerRecord();
                         if (! $monthlySchedule instanceof MonthlySchedule) {
@@ -231,16 +234,20 @@ class ScheduleRecordsRelationManager extends RelationManager
 
                         return $formComponents;
                     })
-                    ->action(function (array $data, RelationManager $livewire) {
+                    ->action(function (array $data, RelationManager $livewire): void {
                         $day = $data['day'];
                         $monthlySchedule = $livewire->getOwnerRecord();
                         if (! $monthlySchedule instanceof MonthlySchedule) {
                             return;
                         }
 
-                        $records = ScheduleRecord::where('monthly_schedule_id', $monthlySchedule->id)->get();
+                        Gate::authorize('update', $monthlySchedule);
 
-                        DB::transaction(function () use ($data, $day, $records) {
+                        DB::transaction(function () use ($data, $day, $monthlySchedule): void {
+                            $records = ScheduleRecord::where('monthly_schedule_id', $monthlySchedule->id)
+                                ->lockForUpdate()
+                                ->get();
+
                             foreach ($records as $record) {
                                 $fieldKey = "record_{$record->id}";
                                 if (array_key_exists($fieldKey, $data)) {
@@ -270,11 +277,15 @@ class ScheduleRecordsRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-path')
                     ->requiresConfirmation()
                     ->modalDescription('Aksi ini akan menarik semua Kriteria Inspeksi yang aktif di zona ini dan belum ada di daftar, lalu menambahkannya secara otomatis.')
-                    ->action(function (RelationManager $livewire) {
+                    ->visible(fn (RelationManager $livewire): bool => Gate::allows('update', $livewire->getOwnerRecord()))
+                    ->authorize(fn (RelationManager $livewire): bool => Gate::allows('update', $livewire->getOwnerRecord()))
+                    ->action(function (RelationManager $livewire): void {
                         $monthlySchedule = $livewire->getOwnerRecord();
                         if (! $monthlySchedule instanceof MonthlySchedule) {
                             return;
                         }
+
+                        Gate::authorize('update', $monthlySchedule);
 
                         $activeCriteria = InspectionCriteria::where('zone_id', $monthlySchedule->zone_id)
                             ->where('is_active', true)
