@@ -92,3 +92,51 @@ it('caches the kiosk response', function () {
     $response2 = $this->getJson('/api/v1/visual-board/kiosk');
     $response2->assertStatus(200);
 });
+
+it('resolves penanggung jawab dynamically from highest-ranking active leader in 7-level hierarchy', function () {
+    Employee::query()->delete();
+
+    Employee::factory()->create([
+        'name' => 'Inactive Executive',
+        'position_title' => 'Kepala Divisi',
+        'hierarchy_level' => 3,
+        'is_active' => false,
+    ]);
+
+    Employee::factory()->create([
+        'name' => 'Hafidz Arif Purwanto',
+        'position_title' => 'Kepala Departemen',
+        'hierarchy_level' => 4,
+        'is_active' => true,
+    ]);
+
+    Employee::factory()->create([
+        'name' => 'Arrye Genap Parhusip',
+        'position_title' => 'Staff',
+        'hierarchy_level' => 6,
+        'is_active' => true,
+    ]);
+
+    Cache::flush();
+
+    $response = $this->getJson('/api/v1/visual-board/kiosk');
+    $response->assertOk()
+        ->assertJsonPath('data.pic.name', 'Hafidz Arif Purwanto')
+        ->assertJsonPath('data.pic.position_title', 'Kepala Departemen')
+        ->assertJsonPath('data.pic.hierarchy_level', 4);
+
+    // Adding an active Kepala Divisi (Level 3) automatically promotes them as Penanggung Jawab.
+    Employee::factory()->create([
+        'name' => 'Kepala Divisi IIA',
+        'position_title' => 'Kepala Divisi',
+        'hierarchy_level' => 3,
+        'is_active' => true,
+    ]);
+
+    Cache::flush();
+
+    $promotedResponse = $this->getJson('/api/v1/visual-board/kiosk');
+    $promotedResponse->assertOk()
+        ->assertJsonPath('data.pic.name', 'Kepala Divisi IIA')
+        ->assertJsonPath('data.pic.hierarchy_level', 3);
+});
