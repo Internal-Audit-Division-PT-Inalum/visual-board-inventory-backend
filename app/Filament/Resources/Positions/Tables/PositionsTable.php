@@ -35,7 +35,7 @@ class PositionsTable
                         2 => 'warning',
                         3 => 'info',
                         4 => 'primary',
-                        5 => 'secondary',
+                        5 => 'gray',
                         6 => 'success',
                         7 => 'gray',
                         default => 'gray',

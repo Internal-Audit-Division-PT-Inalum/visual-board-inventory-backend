@@ -22,7 +22,7 @@ class GeneralDocumentResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'Visual Board 5R';
 
-    protected static ?int $navigationSort = 44;
+    protected static ?int $navigationSort = 17;
 
     protected static ?string $navigationLabel = 'Dokumen Media';
 

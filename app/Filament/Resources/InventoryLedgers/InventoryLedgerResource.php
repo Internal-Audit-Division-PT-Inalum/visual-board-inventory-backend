@@ -4,7 +4,6 @@ namespace App\Filament\Resources\InventoryLedgers;
 
 use App\Domains\Inventory\Models\InventoryLedger;
 use App\Filament\Resources\InventoryLedgers\Pages\ListInventoryLedgers;
-use App\Filament\Resources\InventoryLedgers\Schemas\InventoryLedgerForm;
 use App\Filament\Resources\InventoryLedgers\Tables\InventoryLedgersTable;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -25,11 +24,11 @@ class InventoryLedgerResource extends Resource
 
     protected static ?int $navigationSort = 23;
 
-    protected static ?string $recordTitleAttribute = 'transaction_type';
+    protected static ?string $recordTitleAttribute = 'type';
 
     public static function form(Schema $schema): Schema
     {
-        return InventoryLedgerForm::configure($schema);
+        return $schema;
     }
 
     public static function table(Table $table): Table

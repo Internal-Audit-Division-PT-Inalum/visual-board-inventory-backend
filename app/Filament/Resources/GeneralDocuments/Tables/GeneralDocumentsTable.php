@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\GeneralDocuments\Tables;
 
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
@@ -32,12 +31,14 @@ class GeneralDocumentsTable
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'visual_board' => '📊 Tab General',
                         'organization' => '🏢 Tab Organisasi',
+                        'assessment' => '📋 Tab Asesmen',
                         default => $state,
                     })
                     ->badge()
                     ->color(fn ($state) => match ($state) {
                         'visual_board' => 'info',
                         'organization' => 'success',
+                        'assessment' => 'warning',
                         default => 'gray',
                     })
                     ->sortable(),
@@ -50,6 +51,8 @@ class GeneralDocumentsTable
                         'kaizen_report' => 'Kaizen Report',
                         'sor' => 'SOR',
                         'cog' => 'COG',
+                        'self_assessment' => 'Self Assessment',
+                        'asesor' => 'Assessment by Asesor',
                         'berat_badan' => 'Challenge Weight Loss',
                         'structure' => 'Bagan Struktur',
                         'map_area' => 'Map Area 5R',
@@ -62,6 +65,8 @@ class GeneralDocumentsTable
                         'kaizen_report' => 'success',
                         'sor' => 'danger',
                         'cog' => 'primary',
+                        'self_assessment' => 'info',
+                        'asesor' => 'warning',
                         'berat_badan' => 'info',
                         'structure' => 'primary',
                         'map_area' => 'danger',
@@ -83,6 +88,7 @@ class GeneralDocumentsTable
                     ->options([
                         'visual_board' => 'Tab General (5R)',
                         'organization' => 'Tab Organisasi',
+                        'assessment' => 'Tab Asesmen',
                     ]),
                 SelectFilter::make('category')
                     ->label('Kategori')
@@ -104,7 +110,6 @@ class GeneralDocumentsTable
                 EditAction::make(),
             ])
             ->toolbarActions([
-                CreateAction::make(),
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
