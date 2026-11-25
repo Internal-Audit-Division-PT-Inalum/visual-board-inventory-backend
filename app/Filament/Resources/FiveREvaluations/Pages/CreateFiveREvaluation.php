@@ -3,59 +3,34 @@
 namespace App\Filament\Resources\FiveREvaluations\Pages;
 
 use App\Filament\Resources\FiveREvaluations\FiveREvaluationResource;
+use App\Services\VisualBoard\FiveREvaluationService;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
-use Illuminate\Support\Facades\Log;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class CreateFiveREvaluation extends CreateRecord
 {
     protected static string $resource = FiveREvaluationResource::class;
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $data['total_score'] = 0; // Default
+        $score = app(FiveREvaluationService::class)->extractTotalScoreFromStorage(
+            isset($data['evaluation_file']) ? (string) $data['evaluation_file'] : null
+        );
 
-        if (isset($data['evaluation_file'])) {
-            $relativePath = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $data['evaluation_file']);
-            $filePath = storage_path('app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . $relativePath);
+        if ($score === null) {
+            $data['total_score'] = 0;
 
-            try {
-                if (file_exists($filePath)) {
-                    $spreadsheet = IOFactory::load($filePath);
-                    $worksheet = $spreadsheet->getActiveSheet();
-
-                    $totalScore = null;
-
-                    foreach ($worksheet->getRowIterator() as $row) {
-                        $rowIndex = $row->getRowIndex();
-                        $foundLabel = false;
-
-                        foreach (['A', 'B', 'C', 'D'] as $col) {
-                            $cellValue = $worksheet->getCell($col . $rowIndex)->getCalculatedValue();
-                            if (str_contains(strtolower((string) $cellValue), 'nilai total')) {
-                                $foundLabel = true;
-                                break;
-                            }
-                        }
-
-                        if ($foundLabel) {
-                            foreach (['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as $valCol) {
-                                $val = $worksheet->getCell($valCol . $rowIndex)->getCalculatedValue();
-                                if (is_numeric($val) && $val > 0) {
-                                    $totalScore = $val;
-                                    break 2;
-                                }
-                            }
-                        }
-                    }
-
-                    if ($totalScore !== null) {
-                        $data['total_score'] = $totalScore;
-                    }
-                }
-            } catch (\Exception $e) {
-                Log::warning('Gagal membaca nilai total evaluasi 5R dari berkas Excel: ' . $e->getMessage());
-            }
+            Notification::make()
+                ->title('Nilai Total Tidak Terdeteksi di Excel')
+                ->body('Label "Nilai Total" tidak ditemukan atau bernilai 0 pada berkas Excel. Skor sementara disimpan sebagai 0.')
+                ->warning()
+                ->send();
+        } else {
+            $data['total_score'] = $score;
         }
 
         return $data;

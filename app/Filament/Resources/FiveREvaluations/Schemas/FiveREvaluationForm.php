@@ -41,10 +41,12 @@ class FiveREvaluationForm
 
                 FileUpload::make('evaluation_file')
                     ->label('File Evaluasi (Wajib Excel .xlsx)')
+                    ->disk('local')
                     ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'])
                     ->directory('five-r-evaluations')
+                    ->maxSize(10240)
                     ->required()
-                    ->helperText('File Excel akan di-parse secara otomatis untuk mengambil Nilai Total.')
+                    ->helperText('File Excel akan di-parse secara otomatis untuk mengambil Nilai Total (maks. 10 MB).')
                     ->columnSpanFull(),
 
                 TextInput::make('total_score')
