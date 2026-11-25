@@ -46,6 +46,11 @@ class PositionSeeder extends Seeder
                 'description' => 'Pimpinan seksi operasional lapangan',
             ],
             [
+                'name' => 'Lead Auditor',
+                'hierarchy_level' => 5,
+                'description' => 'Pimpinan tim audit fungsional (setara Kepala Seksi)',
+            ],
+            [
                 'name' => 'Staff',
                 'hierarchy_level' => 6,
                 'description' => 'Tenaga analis, auditor pelaksana, dan profesional',
@@ -113,6 +118,10 @@ class PositionSeeder extends Seeder
 
         if (Str::contains($normalized, ['departemen', 'department', 'manager'])) {
             return $positionMap['Kepala Departemen'];
+        }
+
+        if (Str::contains($normalized, ['lead auditor'])) {
+            return $positionMap['Lead Auditor'];
         }
 
         if (Str::contains($normalized, ['seksi', 'section', 'asmen'])) {
