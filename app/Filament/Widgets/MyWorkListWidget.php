@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Domains\VisualBoard\Models\Abnormality;
+use App\Filament\Resources\Abnormalities\AbnormalityResource;
 use Filament\Actions\Action;
 use Filament\Tables;
 use Filament\Tables\Columns\Layout\Split;
@@ -11,6 +12,7 @@ use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class MyWorkListWidget extends BaseWidget
 {
@@ -20,16 +22,27 @@ class MyWorkListWidget extends BaseWidget
 
     protected static ?string $heading = 'Pekerjaan Saya (My Work)';
 
+    public static function canView(): bool
+    {
+        return Auth::check() && Gate::allows('viewAny', Abnormality::class);
+    }
+
     public function table(Table $table): Table
     {
+        $userId = Auth::id();
+
         return $table
             ->query(
                 Abnormality::query()
                     ->where('status', '!=', 'resolved')
-                    ->where(function (Builder $query) {
-                        $query->where('pic_id', Auth::id())
-                            ->orWhere('reported_by_id', Auth::id());
-                    })
+                    ->when(
+                        $userId !== null,
+                        static fn (Builder $query): Builder => $query->where(function (Builder $sub) use ($userId): void {
+                            $sub->where('pic_id', $userId)
+                                ->orWhere('reported_by_id', $userId);
+                        }),
+                        static fn (Builder $query): Builder => $query->whereRaw('1 = 0')
+                    )
                     ->latest('updated_at')
             )
             ->columns([
@@ -63,10 +76,11 @@ class MyWorkListWidget extends BaseWidget
                 'md' => 2,
                 'xl' => 3,
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('kerjakan')
                     ->label('Buka Pekerjaan')
                     ->button()
+                    ->visible(fn (Abnormality $record): bool => AbnormalityResource::canEdit($record))
                     ->url(fn (Abnormality $record): string => route('filament.admin.resources.abnormalities.edit', ['record' => $record])),
             ])
             ->paginated([4, 8, 12])

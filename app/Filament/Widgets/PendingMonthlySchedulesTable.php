@@ -2,7 +2,9 @@
 
 namespace App\Filament\Widgets;
 
+use App\Domains\Core\Models\User;
 use App\Domains\VisualBoard\Models\MonthlySchedule;
+use App\Filament\Pages\ApprovalCenter;
 use App\Services\VisualBoard\MonthlyScheduleService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -18,31 +20,25 @@ class PendingMonthlySchedulesTable extends BaseWidget
 
     protected static ?string $heading = 'Jadwal Bulanan (Menunggu Approval)';
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ApprovalCenter::isApproverOrZonePic($user);
+    }
+
     public function table(Table $table): Table
     {
         $user = auth()->user();
-        $isSuperAdmin = $user?->hasRole('super_admin') ?? false;
 
         return $table
             ->query(
                 MonthlySchedule::query()
-                    ->where('status', 'draft')
-                    ->when(! $isSuperAdmin && $user, function ($q) use ($user) {
-                        $employeeId = $user->employee?->id;
-                        $q->where(function ($sub) use ($user, $employeeId) {
-                            $sub->where('created_by', $user->id)
-                                ->orWhereHas('schedulePics', function ($picQuery) use ($user) {
-                                    $picQuery->where('pic_id', $user->id);
-                                });
-
-                            if ($employeeId) {
-                                $sub->orWhereHas('zone', function ($zoneQuery) use ($employeeId) {
-                                    $zoneQuery->where('pic_utama_id', $employeeId)
-                                        ->orWhere('pic_pengganti_id', $employeeId);
-                                });
-                            }
-                        });
-                    })
+                    ->pendingApproval($user instanceof User ? $user : null)
+                    ->when(
+                        $user instanceof User,
+                        static fn ($query) => $query->visibleForApprovalQueue($user)
+                    )
             )
             ->columns([
                 Tables\Columns\TextColumn::make('zone.name')
@@ -81,7 +77,7 @@ class PendingMonthlySchedulesTable extends BaseWidget
                         default => 'warning',
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('approve')
                     ->label('Approve')
                     ->icon('heroicon-o-check')

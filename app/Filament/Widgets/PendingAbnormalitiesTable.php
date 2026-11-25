@@ -2,13 +2,18 @@
 
 namespace App\Filament\Widgets;
 
+use App\Domains\Core\Models\User;
+use App\Domains\VisualBoard\Exceptions\UnauthorizedVerificationException;
 use App\Domains\VisualBoard\Models\Abnormality;
+use App\Filament\Pages\ApprovalCenter;
 use App\Services\VisualBoard\AbnormalityService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class PendingAbnormalitiesTable extends BaseWidget
 {
@@ -18,32 +23,25 @@ class PendingAbnormalitiesTable extends BaseWidget
 
     protected static ?string $heading = 'Temuan 5R (Menunggu Verifikasi)';
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ApprovalCenter::isApproverOrZonePic($user);
+    }
+
     public function table(Table $table): Table
     {
         $user = auth()->user();
-        $isSuperAdmin = $user?->hasRole('super_admin') ?? false;
 
         return $table
             ->query(
                 Abnormality::query()
-                    ->where(function ($q) {
-                        $q->whereNull('verified_by_staff_id')
-                            ->orWhereNull('verified_by_ms_id');
-                    })
-                    ->when(! $isSuperAdmin && $user, function ($q) use ($user) {
-                        $employeeId = $user->employee?->id;
-                        $q->where(function ($sub) use ($user, $employeeId) {
-                            $sub->where('pic_id', $user->id)
-                                ->orWhere('reported_by_id', $user->id);
-
-                            if ($employeeId) {
-                                $sub->orWhereHas('zone', function ($zoneQuery) use ($employeeId) {
-                                    $zoneQuery->where('pic_utama_id', $employeeId)
-                                        ->orWhere('pic_pengganti_id', $employeeId);
-                                });
-                            }
-                        });
-                    })
+                    ->pendingVerification()
+                    ->when(
+                        $user instanceof User,
+                        static fn ($query) => $query->visibleForVerificationQueue($user)
+                    )
             )
             ->columns([
                 Tables\Columns\TextColumn::make('zone.name')
@@ -76,14 +74,37 @@ class PendingAbnormalitiesTable extends BaseWidget
                         default => 'warning',
                     }),
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('verify')
                     ->label('Verifikasi')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->requiresConfirmation()
-                    ->action(function (Abnormality $record) {
+                    ->visible(function (Abnormality $record): bool {
                         $user = auth()->user();
+                        if (! $user instanceof User) {
+                            return false;
+                        }
+
+                        if ($user->hasRole('super_admin')) {
+                            return $record->verified_by_staff_id === null || $record->verified_by_ms_id === null;
+                        }
+
+                        if ($user->hasRole('staff_penyelia')) {
+                            return $record->verified_by_staff_id === null;
+                        }
+
+                        if ($user->hasRole('managerial_staff')) {
+                            return $record->verified_by_staff_id !== null && $record->verified_by_ms_id === null;
+                        }
+
+                        return false;
+                    })
+                    ->action(function (Abnormality $record): void {
+                        $user = auth()->user();
+                        if (! $user instanceof User) {
+                            return;
+                        }
 
                         try {
                             $result = app(AbnormalityService::class)->verifyAbnormality($record->id, $user);
@@ -91,9 +112,20 @@ class PendingAbnormalitiesTable extends BaseWidget
                                 ->title($result['message'])
                                 ->success()
                                 ->send();
-                        } catch (\Exception $e) {
+                        } catch (UnauthorizedVerificationException $e) {
                             Notification::make()
                                 ->title($e->getMessage())
+                                ->danger()
+                                ->send();
+                        } catch (Throwable $e) {
+                            Log::error('Abnormality verification failed unexpectedly', [
+                                'abnormality_id' => $record->id,
+                                'user_id' => $user->id,
+                                'error' => $e->getMessage(),
+                            ]);
+
+                            Notification::make()
+                                ->title('Gagal memproses verifikasi temuan. Silakan coba lagi.')
                                 ->danger()
                                 ->send();
                         }
