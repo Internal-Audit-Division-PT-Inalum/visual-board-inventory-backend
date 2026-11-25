@@ -5,11 +5,14 @@ namespace App\Domains\HR\Models;
 use App\Domains\Core\Models\User;
 use App\Shared\Concerns\HasUlid;
 use Database\Factories\EmployeeFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
@@ -20,6 +23,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  * @property string|null $position_id
  * @property string $name
  * @property string $namecode
+ * @property-read string $employee_code
  * @property-read User|null $user
  */
 class Employee extends Model implements HasMedia
@@ -27,13 +31,22 @@ class Employee extends Model implements HasMedia
     /** @use HasFactory<EmployeeFactory> */
     use HasFactory;
 
-    use HasUlid, InteractsWithMedia, SoftDeletes;
+    use HasUlid, InteractsWithMedia, LogsActivity, SoftDeletes;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('hr')
+            ->logFillable()
+            ->logExcept(['pin'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
 
     protected $fillable = [
         'user_id',
         'department_id',
         'position_id',
-        'employee_code',
         'name',
         'namecode',
         'position_title',
@@ -93,7 +106,7 @@ class Employee extends Model implements HasMedia
 
     protected static function booted(): void
     {
-        static::saving(function (Employee $employee) {
+        static::saving(function (Employee $employee): void {
             if ($employee->isDirty('position_id') && $employee->position_id) {
                 $position = Position::find($employee->position_id);
                 if ($position) {
@@ -103,6 +116,33 @@ class Employee extends Model implements HasMedia
                 }
             }
         });
+
+        // Automatically revoke all active Sanctum PWA tokens when an employee is deactivated
+        // or soft-deleted so compromised/departed staff lose mobile access immediately.
+        static::updated(function (Employee $employee): void {
+            if ($employee->wasChanged('is_active') && ! $employee->is_active && $employee->user_id !== null) {
+                User::whereKey($employee->user_id)->first()?->tokens()->delete();
+            }
+        });
+
+        static::deleted(function (Employee $employee): void {
+            if ($employee->user_id !== null) {
+                User::whereKey($employee->user_id)->first()?->tokens()->delete();
+            }
+        });
+    }
+
+    /**
+     * Backward-compatible read-only alias so legacy API consumers reading `employee_code`
+     * always receive the canonical `namecode` without storing duplicate columns.
+     *
+     * @return Attribute<string, never>
+     */
+    protected function employeeCode(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => (string) $this->namecode,
+        );
     }
 
     public function registerMediaCollections(): void

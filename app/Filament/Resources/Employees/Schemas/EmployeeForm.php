@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Employees\Schemas;
 
+use App\Domains\HR\Models\Employee;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeForm
 {
@@ -18,12 +20,15 @@ class EmployeeForm
                     ->collection('avatar')
                     ->label('Foto Profil (Opsional)')
                     ->image()
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                    ->maxSize(2048)
                     ->avatar()
                     ->columnSpanFull(),
 
                 Select::make('user_id')
                     ->label('Akun Pengguna (Opsional)')
                     ->relationship('user', 'name')
+                    ->unique(table: 'employees', column: 'user_id', ignoreRecord: true)
                     ->searchable()
                     ->preload(),
 
@@ -35,20 +40,13 @@ class EmployeeForm
                     ->preload(),
 
                 TextInput::make('namecode')
-                    ->label('Namecode / NIK Pegawai')
+                    ->label('Namecode')
                     ->required()
                     ->numeric()
                     ->rule('regex:/^[0-9]+$/')
                     ->unique(ignoreRecord: true)
                     ->maxLength(20)
-                    ->helperText('Nomor identitas unik pegawai berupa angka murni PT INALUM (tanpa huruf, contoh: 102934).'),
-
-                TextInput::make('employee_code')
-                    ->label('Kode Pegawai')
-                    ->required()
-                    ->unique(ignoreRecord: true)
-                    ->maxLength(100)
-                    ->helperText('Kode unik pegawai, contoh: 102934 atau EMP-102934'),
+                    ->helperText('Nomor identitas unik pegawai berupa angka murni PT INALUM (tanpa huruf, contoh: 39014148).'),
 
                 TextInput::make('name')
                     ->label('Nama Lengkap Pegawai')
@@ -57,7 +55,19 @@ class EmployeeForm
 
                 Select::make('position_id')
                     ->label('Jabatan Resmi')
-                    ->relationship('position', 'name', fn ($query) => $query->where('is_active', true)->orderBy('hierarchy_level'))
+                    ->relationship(
+                        name: 'position',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query
+                            ->where(function (Builder $sub) use ($record): void {
+                                $sub->where('is_active', true);
+
+                                if ($record?->position_id !== null) {
+                                    $sub->orWhere('id', $record->position_id);
+                                }
+                            })
+                            ->orderBy('hierarchy_level')
+                    )
                     ->required()
                     ->searchable()
                     ->preload()
