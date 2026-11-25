@@ -17,7 +17,7 @@ class ItemRepository implements ItemRepositoryInterface
      */
     public function getAllPaginated(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $query = $this->model->newQuery()->with(['location']);
+        $query = $this->model->newQuery()->with(['location', 'media']);
 
         if (! empty($filters['location_id'])) {
             $query->where('location_id', $filters['location_id']);
@@ -32,10 +32,10 @@ class ItemRepository implements ItemRepositoryInterface
         }
 
         if (! empty($filters['search'])) {
-            $search = $filters['search'];
+            $search = strtolower((string) $filters['search']);
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")
-                    ->orWhere('sku', 'ilike', "%{$search}%");
+                $q->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"])
+                    ->orWhereRaw('LOWER(sku) LIKE ?', ["%{$search}%"]);
             });
         }
 
@@ -44,14 +44,14 @@ class ItemRepository implements ItemRepositoryInterface
 
     public function findById(string $id): ?Item
     {
-        return $this->model->with(['location'])->where(function ($q) use ($id) {
+        return $this->model->with(['location', 'media'])->where(function ($q) use ($id) {
             $q->where('id', $id)->orWhere('sku', $id);
         })->first();
     }
 
     public function findBySku(string $sku): ?Item
     {
-        return $this->model->with(['location'])->where('sku', $sku)->first();
+        return $this->model->with(['location', 'media'])->where('sku', $sku)->first();
     }
 
     /**
@@ -70,7 +70,7 @@ class ItemRepository implements ItemRepositoryInterface
         $item = $this->model->findOrFail($id);
         $item->update($data);
 
-        return $item->fresh(['location']);
+        return $item->fresh(['location', 'media']);
     }
 
     public function delete(string $id): bool
@@ -86,7 +86,7 @@ class ItemRepository implements ItemRepositoryInterface
     public function getLowStockItems(): Collection
     {
         return $this->model->newQuery()
-            ->with(['location'])
+            ->with(['location', 'media'])
             ->whereColumn('current_stock', '<=', 'minimum_stock')
             ->where('is_active', true)
             ->orderBy('current_stock')

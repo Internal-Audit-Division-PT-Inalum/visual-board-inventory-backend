@@ -19,9 +19,16 @@ class KioskController extends Controller
     public function locations(Request $request): JsonResponse
     {
         $data = Cache::remember('inventory:kiosk:locations', now()->addMinutes(5), function (): array {
-            $locations = Location::with(['items' => function ($query) {
-                $query->where('is_active', true)->with('media');
-            }])->get();
+            $locations = Location::query()
+                ->where('is_active', true)
+                ->orderBy('code', 'asc')
+                ->with(['items' => function ($query) {
+                    $query->where('is_active', true)
+                        ->orderBy('rack_code', 'asc')
+                        ->orderBy('name', 'asc')
+                        ->with('media');
+                }])
+                ->get();
 
             $assetIds = [];
             foreach ($locations as $location) {
@@ -39,6 +46,7 @@ class KioskController extends Controller
                     'id' => $location->id,
                     'name' => $location->name,
                     'code' => $location->code,
+                    'description' => $location->description,
                     'items' => $location->items->map(function (Item $item) use ($borrowedQuantities): array {
                         $stockStatus = 'ok';
                         if ($item->current_stock <= 0) {
@@ -54,6 +62,8 @@ class KioskController extends Controller
                         return [
                             'id' => $item->id,
                             'name' => $item->name,
+                            'sku' => $item->sku,
+                            'rack_code' => $item->rack_code,
                             'type' => $item->type,
                             'unit' => $item->unit,
                             'image_url' => $item->getFirstMediaUrl('item_images') ?: null,

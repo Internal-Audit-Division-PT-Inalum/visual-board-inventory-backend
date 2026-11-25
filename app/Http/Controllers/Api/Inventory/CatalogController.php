@@ -18,13 +18,16 @@ class CatalogController extends Controller
     {
         $items = Item::with(['location', 'media'])
             ->where('is_active', true)
+            ->whereHas('location', static fn ($query) => $query->where('is_active', true))
             ->get();
 
         $generatedAt = now()->toIso8601String();
-        $etag = md5($items->max('updated_at') . $items->count());
-        $clientEtag = str_replace('"', '', $request->header('If-None-Match', ''));
+        $locationSignature = $items->pluck('location_id')->unique()->sort()->implode(',');
+        $etag = md5($items->max('updated_at') . '|' . $items->count() . '|' . $locationSignature);
+        $rawClientEtag = trim((string) $request->header('If-None-Match', ''));
+        $clientEtag = trim((string) preg_replace('/^W\//i', '', $rawClientEtag), '"');
 
-        if ($clientEtag === $etag) {
+        if ($clientEtag !== '' && $clientEtag === $etag) {
             return response()->json(null, 304);
         }
 
@@ -47,6 +50,7 @@ class CatalogController extends Controller
                 'type' => $item->type,
                 'unit' => $item->unit,
                 'location_id' => $item->location_id,
+                'rack_code' => $item->rack_code,
                 'current_stock' => $item->current_stock,
                 'minimum_stock' => $item->minimum_stock,
                 'image_thumb_url' => $item->getFirstMediaUrl('item_images', 'thumb') ?: null,

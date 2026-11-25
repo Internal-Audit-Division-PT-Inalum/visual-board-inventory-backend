@@ -27,33 +27,53 @@ class QrCodeService
     }
 
     /**
-     * Generate QR Code SVG for a warehouse Location (Rack).
-     * Format: https://inventory.inalum.id/?src=qr&location_id={location->id}
+     * Resolve the configured Inventory PWA base URL for QR deep links.
+     */
+    public function getInventoryFrontendUrl(): string
+    {
+        /** @var string $configured */
+        $configured = (string) config('app.inventory_frontend_url', 'https://inventory.inalum.id');
+        $trimmed = trim($configured);
+
+        return rtrim($trimmed !== '' ? $trimmed : 'https://inventory.inalum.id', '/');
+    }
+
+    /**
+     * Build the deep-link URL encoded inside a cabinet/location QR code.
+     * Format: {inventory_frontend_url}/?src=qr&location_id={location->id}
+     */
+    public function buildLocationQrUrl(Location $location): string
+    {
+        return $this->getInventoryFrontendUrl() . '/?src=qr&location_id=' . urlencode($location->id);
+    }
+
+    /**
+     * Build the deep-link URL encoded inside an inventory item QR code.
+     * Format: {inventory_frontend_url}/?src=qr&item={item->sku}
+     */
+    public function buildItemQrUrl(Item $item): string
+    {
+        return $this->getInventoryFrontendUrl() . '/?src=qr&item=' . urlencode($item->sku);
+    }
+
+    /**
+     * Generate QR Code SVG for a storage Cabinet / Location.
      */
     public function generateLocationQrSvg(Location $location, int $size = 200): string
     {
-        /** @var string $baseUrl */
-        $baseUrl = config('app.inventory_frontend_url', 'https://inventory.inalum.id');
-        $url = rtrim($baseUrl, '/') . '/?src=qr&location_id=' . urlencode($location->id);
-
-        return $this->generateSvg($url, $size, 1);
+        return $this->generateSvg($this->buildLocationQrUrl($location), $size, 1);
     }
 
     /**
      * Generate QR Code SVG for an inventory Item.
-     * Format: https://inventory.inalum.id/?src=qr&item={item->sku}
      */
     public function generateItemQrSvg(Item $item, int $size = 200): string
     {
-        /** @var string $baseUrl */
-        $baseUrl = config('app.inventory_frontend_url', 'https://inventory.inalum.id');
-        $url = rtrim($baseUrl, '/') . '/?src=qr&item=' . urlencode($item->sku);
-
-        return $this->generateSvg($url, $size, 1);
+        return $this->generateSvg($this->buildItemQrUrl($item), $size, 1);
     }
 
     /**
-     * Get Base64 Data URI of PT INALUM official logo for embedding in thermal stickers.
+     * Get Base64 Data URI of PT INALUM official logo for embedding in stickers/placards.
      */
     public function getInalumLogoBase64(): ?string
     {
