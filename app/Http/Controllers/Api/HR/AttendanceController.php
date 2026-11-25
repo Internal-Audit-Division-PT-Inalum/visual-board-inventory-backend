@@ -31,7 +31,10 @@ class AttendanceController extends Controller
      */
     public function scan(ScanAttendanceRequest $request): JsonResponse
     {
-        $attendance = $this->attendanceService->processScan($request->validated('namecode'));
+        $attendance = $this->attendanceService->processScan(
+            (string) $request->validated('namecode'),
+            (string) $request->validated('status', 'present')
+        );
 
         return ApiResponse::success(
             ['id' => $attendance->id, 'status' => $attendance->status, 'date' => $attendance->date],

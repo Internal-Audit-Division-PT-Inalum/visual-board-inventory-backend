@@ -24,7 +24,14 @@ class AttendanceService
      */
     public function recordAttendance(array $data): EmployeeAttendance
     {
-        return $this->attendanceRepository->create($data);
+        $attendance = $this->attendanceRepository->create($data);
+        $today = now()->toDateString();
+
+        DB::afterCommit(static function () use ($today): void {
+            Cache::forget("hr:kiosk:attendance_summary:{$today}");
+        });
+
+        return $attendance;
     }
 
     public function processScan(string $namecode, string $status = 'present'): EmployeeAttendance
@@ -65,7 +72,9 @@ class AttendanceService
                 throw new DomainException('Data kehadiran Anda untuk hari ini sudah tercatat sebelumnya. Terima kasih!');
             }
 
-            Cache::forget("hr:kiosk:attendance_summary:{$today}");
+            DB::afterCommit(static function () use ($today): void {
+                Cache::forget("hr:kiosk:attendance_summary:{$today}");
+            });
 
             return $attendance;
         });

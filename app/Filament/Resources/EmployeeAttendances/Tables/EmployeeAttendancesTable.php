@@ -16,7 +16,7 @@ class EmployeeAttendancesTable
             ->columns([
                 TextColumn::make('employee.name')
                     ->label('Karyawan')
-                    ->description(fn ($record) => $record->employee->namecode)
+                    ->description(fn ($record): string => $record->employee->namecode ?? '-')
                     ->searchable(['employees.name', 'employees.namecode'])
                     ->sortable(),
                 TextColumn::make('date')
