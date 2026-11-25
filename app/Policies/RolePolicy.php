@@ -12,6 +12,18 @@ class RolePolicy
 {
     use HandlesAuthorization;
 
+    /**
+     * Canonical 4-role RBAC system roles that must never be deleted or force-deleted.
+     *
+     * @var list<string>
+     */
+    public const CANONICAL_ROLES = [
+        'super_admin',
+        'managerial_staff',
+        'staff_penyelia',
+        'pelaksana_5r',
+    ];
+
     public function viewAny(User $authUser): bool
     {
         return $authUser->hasRole('super_admin');
@@ -34,6 +46,10 @@ class RolePolicy
 
     public function delete(User $authUser, Role $role): bool
     {
+        if (in_array($role->name, self::CANONICAL_ROLES, true)) {
+            return false;
+        }
+
         return $authUser->hasRole('super_admin');
     }
 
@@ -49,6 +65,10 @@ class RolePolicy
 
     public function forceDelete(User $authUser, Role $role): bool
     {
+        if (in_array($role->name, self::CANONICAL_ROLES, true)) {
+            return false;
+        }
+
         return $authUser->hasRole('super_admin');
     }
 

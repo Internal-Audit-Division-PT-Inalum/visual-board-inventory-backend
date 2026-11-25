@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Domains\Core\Models\User;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -12,6 +13,15 @@ use Spatie\Permission\PermissionRegistrar;
 class RbacSeeder extends Seeder
 {
     private const GUARD = 'web';
+
+    /**
+     * Deprecated role names retired during 4-role RBAC consolidation.
+     *
+     * @var list<string>
+     */
+    private const DEPRECATED_ROLES = [
+        'inventory_admin',
+    ];
 
     /**
      * @var array<int, string>
@@ -81,7 +91,44 @@ class RbacSeeder extends Seeder
         $staffPenyeliaRole->syncPermissions($this->getStaffPenyeliaPermissions());
         $pelaksanaRole->syncPermissions($this->getPelaksana5RPermissions());
 
+        $this->retireDeprecatedRoles($pelaksanaRole);
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /**
+     * Detach and delete retired roles cleanly, assigning the least-privileged canonical role
+     * (`pelaksana_5r`) to any user who would otherwise be left without a role.
+     */
+    private function retireDeprecatedRoles(Role $fallbackRole): void
+    {
+        foreach (self::DEPRECATED_ROLES as $deprecatedRoleName) {
+            /** @var Role|null $deprecatedRole */
+            $deprecatedRole = Role::query()
+                ->where('name', $deprecatedRoleName)
+                ->where('guard_name', self::GUARD)
+                ->first();
+
+            if ($deprecatedRole === null) {
+                continue;
+            }
+
+            $assignedUsers = User::role($deprecatedRoleName, self::GUARD)
+                ->with('roles')
+                ->get();
+
+            foreach ($assignedUsers as $user) {
+                $user->removeRole($deprecatedRole);
+                $user->load('roles');
+
+                if ($user->roles->isEmpty()) {
+                    $user->assignRole($fallbackRole);
+                }
+            }
+
+            $deprecatedRole->syncPermissions([]);
+            $deprecatedRole->delete();
+        }
     }
 
     /**

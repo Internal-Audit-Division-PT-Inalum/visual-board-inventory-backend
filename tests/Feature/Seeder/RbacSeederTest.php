@@ -72,3 +72,29 @@ test('database seeder integrates rbac seeder and provisions default super admin'
         ->and($admin->hasRole('super_admin'))->toBeTrue()
         ->and(Permission::count())->toBe(252);
 });
+
+test('rbac seeder retires deprecated inventory_admin role and assigns least-privilege fallback', function () {
+    $legacyRole = Role::firstOrCreate(['name' => 'inventory_admin', 'guard_name' => 'web']);
+    $superAdminRole = Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
+    $adminUser = User::factory()->create(['email' => 'admin-legacy@inalum.id']);
+    $adminUser->assignRole([$superAdminRole, $legacyRole]);
+
+    $legacyOnlyUser = User::factory()->create(['email' => 'staff-legacy@inalum.id']);
+    $legacyOnlyUser->assignRole($legacyRole);
+
+    $this->seed(RbacSeeder::class);
+
+    $adminUser->refresh()->load('roles');
+    $legacyOnlyUser->refresh()->load('roles');
+
+    expect(Role::where('name', 'inventory_admin')->exists())->toBeFalse()
+        ->and(Role::pluck('name')->sort()->values()->all())->toBe([
+            'managerial_staff',
+            'pelaksana_5r',
+            'staff_penyelia',
+            'super_admin',
+        ])
+        ->and($adminUser->getRoleNames()->all())->toBe(['super_admin'])
+        ->and($legacyOnlyUser->getRoleNames()->all())->toBe(['pelaksana_5r']);
+});
