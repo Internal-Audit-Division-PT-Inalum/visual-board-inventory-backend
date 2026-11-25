@@ -37,6 +37,13 @@ class SecurityHeaders
         }
 
         if ($request->is('api/*')) {
+            if ($this->isEmbeddableApiDocument($request, $response)) {
+                $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+                $this->applyCsp($response, $this->buildEmbeddableDocumentCsp());
+
+                return $response;
+            }
+
             $response->headers->set('X-Frame-Options', 'DENY');
             $this->applyCsp($response, $this->buildApiCsp());
 
@@ -80,6 +87,40 @@ class SecurityHeaders
     private function buildApiCsp(): string
     {
         return "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    }
+
+    private function isEmbeddableApiDocument(Request $request, Response $response): bool
+    {
+        if (! $response->isSuccessful()) {
+            return false;
+        }
+
+        if (! $request->is('api/v1/portal/kiosk/bulletins/*/document')) {
+            return false;
+        }
+
+        $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
+
+        return str_starts_with($contentType, 'application/pdf')
+            || str_starts_with($contentType, 'image/');
+    }
+
+    private function buildEmbeddableDocumentCsp(): string
+    {
+        $frameAncestors = ["'self'"];
+
+        /** @var array<int, string> $allowedOrigins */
+        $allowedOrigins = config('cors.allowed_origins', []);
+        foreach ($allowedOrigins as $origin) {
+            $trimmed = trim($origin);
+            if ($trimmed !== '' && $trimmed !== '*' && preg_match('#^https?://[^\s;]+$#i', $trimmed) === 1) {
+                $frameAncestors[] = $trimmed;
+            }
+        }
+
+        $ancestorsList = implode(' ', array_unique($frameAncestors));
+
+        return "default-src 'self'; object-src 'self'; frame-ancestors {$ancestorsList}; base-uri 'none'; form-action 'none'";
     }
 
     private function buildWebCsp(): string

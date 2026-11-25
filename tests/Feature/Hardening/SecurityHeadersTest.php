@@ -4,7 +4,9 @@ namespace Tests\Feature\Hardening;
 
 use App\Domains\Core\Models\User;
 use App\Domains\Inventory\Models\Location;
+use App\Domains\Portal\Models\Bulletin;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -103,4 +105,41 @@ test('trusted proxy configuration resolves real client ip only from loopback rev
 
     $trustedLoopback->assertOk();
     expect(request()->ip())->toBe('203.0.113.9');
+});
+
+test('kiosk bulletin pdf endpoint permits same-origin iframe embedding while preserving strict api defaults', function () {
+    $relativePath = 'bulletins_docs/test-embed-security.pdf';
+    $absolutePath = storage_path('app/public/' . $relativePath);
+    File::ensureDirectoryExists(dirname($absolutePath));
+    File::put($absolutePath, "%PDF-1.4\n%Test PDF\n%%EOF");
+
+    try {
+        $bulletin = Bulletin::factory()->create([
+            'document_url' => $relativePath,
+            'is_active' => true,
+            'published_at' => now()->subMinute(),
+            'expired_at' => null,
+        ]);
+
+        $response = $this->get("/api/v1/portal/kiosk/bulletins/{$bulletin->id}/document");
+
+        $response->assertOk()
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        expect((string) $response->headers->get('Content-Security-Policy'))
+            ->toContain("frame-ancestors 'self'")
+            ->not->toContain("frame-ancestors 'none'");
+
+        $missingBulletin = Bulletin::factory()->create([
+            'document_url' => null,
+            'is_active' => true,
+        ]);
+
+        $notFound = $this->get("/api/v1/portal/kiosk/bulletins/{$missingBulletin->id}/document");
+        $notFound->assertNotFound()
+            ->assertHeader('X-Frame-Options', 'DENY');
+    } finally {
+        File::delete($absolutePath);
+    }
 });
