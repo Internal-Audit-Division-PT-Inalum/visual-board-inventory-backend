@@ -10,6 +10,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreBulkAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
@@ -62,7 +63,7 @@ class LocationsTable
             ])
             ->recordActions([
                 Action::make('print_sticker')
-                    ->label('Cetak Stiker Rak')
+                    ->label('Cetak Plakat QR')
                     ->icon('heroicon-o-printer')
                     ->color('info')
                     ->url(fn (Location $record): string => route('filament.admin.print.locations', ['ids' => $record->id]))
@@ -72,7 +73,7 @@ class LocationsTable
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('print_selected_stickers')
-                        ->label('Cetak Stiker Terpilih')
+                        ->label('Cetak Plakat QR Terpilih')
                         ->icon('heroicon-o-printer')
                         ->color('info')
                         ->action(function (Collection $records, Component $livewire): void {
@@ -80,8 +81,38 @@ class LocationsTable
                             $url = route('filament.admin.print.locations', ['ids' => $ids]);
                             $livewire->js("window.open('{$url}', '_blank')");
                         }),
-                    DeleteBulkAction::make(),
-                    ForceDeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->before(function (DeleteBulkAction $action, Collection $records): void {
+                            $blocked = $records->filter(
+                                static fn (mixed $record): bool => $record instanceof Location && $record->items()->exists()
+                            );
+
+                            if ($blocked->isNotEmpty()) {
+                                Notification::make()
+                                    ->title('Sebagian Lokasi Tidak Dapat Dihapus')
+                                    ->body('Lokasi yang masih berisi barang tidak dapat dihapus. Pindahkan barang terlebih dahulu.')
+                                    ->danger()
+                                    ->send();
+
+                                $action->halt();
+                            }
+                        }),
+                    ForceDeleteBulkAction::make()
+                        ->before(function (ForceDeleteBulkAction $action, Collection $records): void {
+                            $blocked = $records->filter(
+                                static fn (mixed $record): bool => $record instanceof Location && $record->items()->withTrashed()->exists()
+                            );
+
+                            if ($blocked->isNotEmpty()) {
+                                Notification::make()
+                                    ->title('Sebagian Lokasi Tidak Dapat Dihapus Permanen')
+                                    ->body('Masih terdapat riwayat barang yang terhubung pada lokasi terpilih.')
+                                    ->danger()
+                                    ->send();
+
+                                $action->halt();
+                            }
+                        }),
                     RestoreBulkAction::make(),
                 ]),
             ]);

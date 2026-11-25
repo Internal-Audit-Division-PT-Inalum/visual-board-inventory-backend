@@ -15,15 +15,19 @@ class LocationForm
             ->components([
                 TextInput::make('name')
                     ->label('Nama Lokasi')
-                    ->required(),
+                    ->required()
+                    ->maxLength(255),
                 TextInput::make('code')
                     ->label('Kode Lokasi')
-                    ->required(),
+                    ->required()
+                    ->maxLength(50)
+                    ->unique(ignoreRecord: true),
                 Textarea::make('description')
                     ->label('Deskripsi')
                     ->columnSpanFull(),
                 Toggle::make('is_active')
                     ->label('Status Aktif')
+                    ->default(true)
                     ->required(),
             ]);
     }
