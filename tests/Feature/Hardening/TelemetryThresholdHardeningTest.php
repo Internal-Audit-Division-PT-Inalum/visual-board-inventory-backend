@@ -9,7 +9,7 @@ use App\Domains\Inventory\Models\Item;
 use App\Filament\Resources\AssetLoans\Pages\ListAssetLoans;
 use App\Filament\Resources\Items\Pages\ListItems;
 use App\Filament\Widgets\CriticalStockAlertTableWidget;
-use App\Filament\Widgets\InventoryExecutiveStatsWidget;
+use App\Filament\Widgets\UnifiedExecutiveOverviewWidget;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -67,9 +67,9 @@ class TelemetryThresholdHardeningTest extends TestCase
             ->assertCanSeeTableRecords([$loanOverdue])
             ->assertCanNotSeeTableRecords([$loanNormal]);
 
-        Livewire::test(InventoryExecutiveStatsWidget::class)
-            ->assertSee('Pinjaman Overdue (&gt;= 7 Hari)', false)
-            ->assertSee('1 Transaksi');
+        Livewire::test(UnifiedExecutiveOverviewWidget::class)
+            ->assertSee('Peminjaman Aset')
+            ->assertSee('1 transaksi overdue');
     }
 
     public function test_critical_stock_boundary_threshold_comparison(): void
