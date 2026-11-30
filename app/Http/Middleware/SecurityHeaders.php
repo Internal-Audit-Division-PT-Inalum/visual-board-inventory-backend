@@ -145,8 +145,8 @@ class SecurityHeaders
             "frame-ancestors 'self'",
             "form-action 'self'",
             "img-src 'self' data: blob:",
-            "font-src 'self' https://fonts.bunny.net data:",
-            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
+            "font-src 'self' data:",
+            "style-src 'self' 'unsafe-inline'",
             "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
             'connect-src ' . implode(' ', array_unique($connectSrc)),
         ];
