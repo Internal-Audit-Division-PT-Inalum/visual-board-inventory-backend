@@ -58,7 +58,8 @@ test('filament web and print routes receive web-compatible security headers', fu
         ->toContain("default-src 'self'")
         ->toContain("object-src 'none'")
         ->toContain("frame-ancestors 'self'")
-        ->toContain('https://fonts.bunny.net');
+        ->toContain("font-src 'self' data:")
+        ->not->toContain('fonts.bunny.net');
 
     $admin = User::factory()->create();
     $admin->assignRole('super_admin');
