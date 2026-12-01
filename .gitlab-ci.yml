@@ -74,6 +74,8 @@ verify_backend:
         - .composer-cache/
       policy: pull-push
   before_script:
+    # Tolerate GitLab Runner host clock skew while keeping Debian GPG signature verification intact
+    - printf 'Acquire::Check-Date "false";\nAcquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99clock-skew
     - apt-get update -qq
     - >-
       apt-get install -y --no-install-recommends
