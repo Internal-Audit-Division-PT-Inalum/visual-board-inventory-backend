@@ -1,0 +1,131 @@
+# GitLab CI/CD Pipeline — Laravel Backend (Visual Board & Inventory System)
+# Replaces GitLab Auto DevOps with deterministic, Docker-in-Docker-free
+# quality gates matching .github/workflows/backend-ci.yml.
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH =~ /^(main|master|staging|develop)$/ && $CI_OPEN_MERGE_REQUESTS == null'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+
+default:
+  interruptible: true
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+stages:
+  - build
+  - test
+
+variables:
+  NODE_IMAGE: "node:22-alpine"
+  PHP_IMAGE: "php:8.4-cli-bookworm"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+  COMPOSER_ALLOW_SUPERUSER: "1"
+
+build_assets:
+  stage: build
+  image: $NODE_IMAGE
+  cache:
+    - key:
+        files:
+          - package-lock.json
+      paths:
+        - .npm/
+      policy: pull-push
+  script:
+    - npm ci --prefer-offline
+    - npm audit --audit-level=moderate
+    - npm run build
+  artifacts:
+    name: "backend-vite-assets-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - public/build/
+    expire_in: 1 day
+
+verify_backend:
+  stage: test
+  image: $PHP_IMAGE
+  needs:
+    - job: build_assets
+      artifacts: true
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: "visual_board_inventory_db_testing"
+    POSTGRES_USER: "postgres"
+    POSTGRES_PASSWORD: "password"
+    DB_CONNECTION: "pgsql"
+    DB_HOST: "postgres"
+    DB_PORT: "5432"
+    DB_DATABASE: "visual_board_inventory_db_testing"
+    DB_USERNAME: "postgres"
+    DB_PASSWORD: "password"
+  cache:
+    - key:
+        files:
+          - composer.lock
+      paths:
+        - .composer-cache/
+      policy: pull-push
+  before_script:
+    - apt-get update -qq
+    - >-
+      apt-get install -y --no-install-recommends
+      git
+      unzip
+      curl
+      libpq-dev
+      libicu-dev
+      libzip-dev
+      libpng-dev
+      libjpeg62-turbo-dev
+      libfreetype6-dev
+    - docker-php-ext-configure gd --with-freetype --with-jpeg
+    - docker-php-ext-install -j"$(nproc)" gd intl pdo_pgsql pgsql zip bcmath pcntl
+    - rm -rf /var/lib/apt/lists/*
+    - curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer --2
+  script:
+    - composer install --no-interaction --prefer-dist --optimize-autoloader
+    - composer run audit:locked
+    - cp .env.example .env.testing
+    - sed -i 's/DB_CONNECTION=sqlite/DB_CONNECTION=pgsql/' .env.testing
+    - |
+      {
+        echo "DB_HOST=${DB_HOST}"
+        echo "DB_PORT=${DB_PORT}"
+        echo "DB_DATABASE=${DB_DATABASE}"
+        echo "DB_USERNAME=${DB_USERNAME}"
+        echo "DB_PASSWORD=${DB_PASSWORD}"
+      } >> .env.testing
+    - php artisan key:generate --env=testing
+    - |
+      php -r '
+        $dsn = sprintf("pgsql:host=%s;port=%s;dbname=%s", getenv("DB_HOST"), getenv("DB_PORT"), getenv("DB_DATABASE"));
+        for ($i = 1; $i <= 30; $i++) {
+          try {
+            new PDO($dsn, getenv("DB_USERNAME"), getenv("DB_PASSWORD"));
+            fwrite(STDOUT, "PostgreSQL ready on attempt {$i}.\n");
+            exit(0);
+          } catch (Throwable $e) {
+            if ($i === 30) {
+              fwrite(STDERR, "PostgreSQL failed to become ready: " . $e->getMessage() . "\n");
+              exit(1);
+            }
+            sleep(1);
+          }
+        }
+      '
+    - php artisan migrate --force --env=testing
+    - composer run ci
+  artifacts:
+    name: "backend-test-logs-$CI_COMMIT_SHORT_SHA"
+    when: on_failure
+    paths:
+      - storage/logs/
+    expire_in: 7 days
