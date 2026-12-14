@@ -1,6 +1,10 @@
 # GitLab CI/CD Pipeline — Laravel Backend (Visual Board & Inventory System)
 # Replaces GitLab Auto DevOps with deterministic, Docker-in-Docker-free
 # quality gates matching .github/workflows/backend-ci.yml.
+#
+# NOTE: Vite compiles Filament's custom theme (`resources/css/filament/admin/theme.css`),
+# which imports `vendor/filament/filament/resources/css/theme.css`. Therefore,
+# `composer install` MUST run before `npm run build` inside the same workspace.
 
 workflow:
   rules:
@@ -17,42 +21,18 @@ default:
       - stuck_or_timeout_failure
 
 stages:
-  - build
   - test
 
 variables:
-  NODE_IMAGE: "node:22-alpine"
   PHP_IMAGE: "php:8.4-cli-bookworm"
+  NODE_VERSION: "22.13.1"
   NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
   COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
   COMPOSER_ALLOW_SUPERUSER: "1"
 
-build_assets:
-  stage: build
-  image: $NODE_IMAGE
-  cache:
-    - key:
-        files:
-          - package-lock.json
-      paths:
-        - .npm/
-      policy: pull-push
-  script:
-    - npm ci --prefer-offline
-    - npm audit --audit-level=moderate
-    - npm run build
-  artifacts:
-    name: "backend-vite-assets-$CI_COMMIT_SHORT_SHA"
-    paths:
-      - public/build/
-    expire_in: 1 day
-
 verify_backend:
   stage: test
   image: $PHP_IMAGE
-  needs:
-    - job: build_assets
-      artifacts: true
   services:
     - name: postgres:16-alpine
       alias: postgres
@@ -73,6 +53,12 @@ verify_backend:
       paths:
         - .composer-cache/
       policy: pull-push
+    - key:
+        files:
+          - package-lock.json
+      paths:
+        - .npm/
+      policy: pull-push
   before_script:
     # Tolerate GitLab Runner host clock skew while keeping Debian GPG signature verification intact
     - printf 'Acquire::Check-Date "false";\nAcquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99clock-skew
@@ -82,6 +68,7 @@ verify_backend:
       git
       unzip
       curl
+      xz-utils
       libpq-dev
       libicu-dev
       libzip-dev
@@ -92,9 +79,17 @@ verify_backend:
     - docker-php-ext-install -j"$(nproc)" gd intl pdo_pgsql pgsql zip bcmath pcntl
     - rm -rf /var/lib/apt/lists/*
     - curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer --2
+    - curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ --strip-components=1 -C /usr/local
+    - node -v && npm -v
   script:
+    # 1. Composer dependencies & security audit (must run before Vite so vendor/filament theme exists)
     - composer install --no-interaction --prefer-dist --optimize-autoloader
     - composer run audit:locked
+    # 2. Frontend Vite asset build & NPM security audit (glibc Debian runtime for Vite 8 / Rolldown)
+    - npm ci --prefer-offline
+    - npm audit --audit-level=moderate
+    - npm run build
+    # 3. Prepare testing environment & wait for PostgreSQL service readiness
     - cp .env.example .env.testing
     - sed -i 's/DB_CONNECTION=sqlite/DB_CONNECTION=pgsql/' .env.testing
     - |
@@ -124,6 +119,7 @@ verify_backend:
         }
       '
     - php artisan migrate --force --env=testing
+    # 4. Run full Backend CI quality gates (Pint, PHPStan Level 6, Pest)
     - composer run ci
   artifacts:
     name: "backend-test-logs-$CI_COMMIT_SHORT_SHA"
