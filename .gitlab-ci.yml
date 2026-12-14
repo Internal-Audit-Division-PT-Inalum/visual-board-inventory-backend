@@ -75,8 +75,9 @@ verify_backend:
       libpng-dev
       libjpeg62-turbo-dev
       libfreetype6-dev
-    - docker-php-ext-configure gd --with-freetype --with-jpeg
-    - docker-php-ext-install -j"$(nproc)" gd intl pdo_pgsql pgsql zip bcmath pcntl
+      libwebp-dev
+    - docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp
+    - docker-php-ext-install -j"$(nproc)" exif gd intl pdo_pgsql pgsql zip bcmath pcntl
     - rm -rf /var/lib/apt/lists/*
     - curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer --2
     - curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ --strip-components=1 -C /usr/local
